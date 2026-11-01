@@ -2,6 +2,10 @@
 
 from agentloupe._version import __version__
 from agentloupe.integrations.langgraph import AgentLoupeCallbackHandler, instrument
+from agentloupe.integrations.pydantic_ai import (
+    PYDANTIC_AI_DIVERGENCE_MAP,
+    instrument_pydantic_ai,
+)
 from agentloupe.otel.http_exporter import LazyServerSpanExporter
 from agentloupe.otel.provider import (
     create_tracer_provider,
@@ -17,6 +21,7 @@ from agentloupe.storage.db import get_connection, get_db_path, init_db
 __all__ = [
     "AgentLoupeCallbackHandler",
     "LazyServerSpanExporter",
+    "PYDANTIC_AI_DIVERGENCE_MAP",
     "SQLiteSpanExporter",
     "__version__",
     "app",
@@ -29,6 +34,7 @@ __all__ = [
     "init_db",
     "init_tracer_provider",
     "instrument",
+    "instrument_pydantic_ai",
     "stop_server",
     "tracer",
 ]
