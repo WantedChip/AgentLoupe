@@ -1,0 +1,150 @@
+import React from 'react';
+import { useSpanStream } from './hooks/useSpanStream';
+import { ConnectionStatus } from './components/ConnectionStatus';
+import { Radio, Search, Layers } from 'lucide-react';
+
+export const App: React.FC = () => {
+  const { spans, status, runId, receivedCount, serverVersion, clearSpans } =
+    useSpanStream();
+
+  const formatDuration = (startNano: number, endNano: number | null): string => {
+    if (!endNano) return 'running...';
+    const durationMs = (endNano - startNano) / 1_000_000;
+    if (durationMs < 1) return '< 1 ms';
+    if (durationMs < 1000) return `${Math.round(durationMs)} ms`;
+    return `${(durationMs / 1000).toFixed(2)} s`;
+  };
+
+  const formatTimestamp = (startNano: number): string => {
+    const ms = Math.floor(startNano / 1_000_000);
+    const date = new Date(ms);
+    const pad = (n: number, z = 2) => ('00' + n).slice(-z);
+    return `${pad(date.getHours())}:${pad(date.getMinutes())}:${pad(date.getSeconds())}.${pad(date.getMilliseconds(), 3)}`;
+  };
+
+  const getStatusTagClass = (statusStr: string): string => {
+    const s = (statusStr || '').toUpperCase();
+    if (s === 'OK') return 'span-status-ok';
+    if (s === 'ERROR') return 'span-status-error';
+    return 'span-status-unset';
+  };
+
+  return (
+    <div className="app-container">
+      {/* App Header */}
+      <header className="app-header">
+        <div className="brand-section">
+          <div className="brand-logo" aria-hidden="true">
+            <Search size={20} strokeWidth={2.5} />
+          </div>
+          <div>
+            <h1 className="brand-title">AgentLoupe</h1>
+            <p className="brand-tagline">
+              Zero-infra local debugger for multi-agent LLM pipelines
+            </p>
+          </div>
+        </div>
+
+        <ConnectionStatus
+          status={status}
+          receivedCount={receivedCount}
+          spanCount={spans.length}
+          runId={runId}
+          serverVersion={serverVersion}
+          onClear={clearSpans}
+        />
+      </header>
+
+      {/* Main Content: Live Span Stream */}
+      <main className="stream-panel">
+        <div className="panel-header">
+          <div>
+            <h2 className="panel-title">Live Telemetry Stream</h2>
+            <p className="panel-subtitle">
+              Real-time OpenTelemetry span stream over WebSocket
+            </p>
+          </div>
+        </div>
+
+        {spans.length === 0 ? (
+          <div className="empty-state">
+            <Radio size={48} className="empty-icon animate-pulse" />
+            <div className="empty-title">Waiting for agent telemetry...</div>
+            <p className="empty-desc">
+              Connect your LangGraph or PydanticAI application to AgentLoupe.
+              Captured spans and execution events will stream here live.
+            </p>
+          </div>
+        ) : (
+          <div className="spans-table-container">
+            <table className="spans-table">
+              <thead>
+                <tr>
+                  <th>Time</th>
+                  <th>Span Name</th>
+                  <th>Kind</th>
+                  <th>Model / Target</th>
+                  <th>Duration</th>
+                  <th>Status</th>
+                  <th>Span ID</th>
+                </tr>
+              </thead>
+              <tbody>
+                {spans.map((span) => {
+                  const model =
+                    span.attributes?.['gen_ai.request.model'] ||
+                    span.attributes?.['gen_ai.system'] ||
+                    null;
+
+                  return (
+                    <tr key={span.span_id}>
+                      <td className="mono">{formatTimestamp(span.start_time)}</td>
+                      <td>
+                        <span className="span-name">{span.name}</span>
+                        {span.events && span.events.length > 0 && (
+                          <span
+                            className="stat-sub"
+                            style={{ marginLeft: '0.5rem' }}
+                            title={`${span.events.length} events recorded`}
+                          >
+                            <Layers size={11} style={{ display: 'inline', verticalAlign: 'middle', marginRight: 2 }} />
+                            {span.events.length}
+                          </span>
+                        )}
+                      </td>
+                      <td>{span.kind}</td>
+                      <td>
+                        {model ? (
+                          <span className="badge-model">{model}</span>
+                        ) : (
+                          <span className="stat-muted">—</span>
+                        )}
+                      </td>
+                      <td className="mono">
+                        {formatDuration(span.start_time, span.end_time)}
+                      </td>
+                      <td>
+                        <span
+                          className={`span-status-tag ${getStatusTagClass(
+                            span.status
+                          )}`}
+                        >
+                          {span.status || 'UNSET'}
+                        </span>
+                      </td>
+                      <td className="mono stat-sub" title={span.span_id}>
+                        {span.span_id.substring(0, 8)}…
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </main>
+    </div>
+  );
+};
+
+export default App;

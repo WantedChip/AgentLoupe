@@ -16,10 +16,12 @@ from agentloupe.otel.provider import (
 from agentloupe.otel.sqlite_exporter import SQLiteSpanExporter
 from agentloupe.server.app import app, create_app
 from agentloupe.server.launcher import ensure_server_running, stop_server
+from agentloupe.server.ws import ConnectionManager
 from agentloupe.storage.db import get_connection, get_db_path, init_db
 
 __all__ = [
     "AgentLoupeCallbackHandler",
+    "ConnectionManager",
     "LazyServerSpanExporter",
     "PYDANTIC_AI_DIVERGENCE_MAP",
     "SQLiteSpanExporter",

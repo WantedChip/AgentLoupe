@@ -1,0 +1,99 @@
+import React from 'react';
+import { ConnectionStatusType } from '../types/span';
+import { Activity, AlertCircle, CheckCircle2, RefreshCw, Trash2 } from 'lucide-react';
+
+interface ConnectionStatusProps {
+  status: ConnectionStatusType;
+  receivedCount: number;
+  spanCount: number;
+  runId: string | null;
+  serverVersion: string | null;
+  onClear?: () => void;
+}
+
+export const ConnectionStatus: React.FC<ConnectionStatusProps> = ({
+  status,
+  receivedCount,
+  spanCount,
+  runId,
+  serverVersion,
+  onClear,
+}) => {
+  const getStatusBadge = () => {
+    switch (status) {
+      case 'open':
+        return {
+          label: 'Connected',
+          colorClass: 'status-connected',
+          icon: <CheckCircle2 size={14} className="status-icon" />,
+        };
+      case 'reconnecting':
+        return {
+          label: 'Reconnecting',
+          colorClass: 'status-reconnecting',
+          icon: <RefreshCw size={14} className="status-icon animate-spin" />,
+        };
+      case 'connecting':
+        return {
+          label: 'Connecting',
+          colorClass: 'status-reconnecting',
+          icon: <Activity size={14} className="status-icon animate-pulse" />,
+        };
+      case 'closed':
+      default:
+        return {
+          label: 'Disconnected',
+          colorClass: 'status-disconnected',
+          icon: <AlertCircle size={14} className="status-icon" />,
+        };
+    }
+  };
+
+  const badge = getStatusBadge();
+
+  return (
+    <div className="connection-status-container">
+      <div className={`status-pill ${badge.colorClass}`}>
+        <span className="status-dot" />
+        {badge.icon}
+        <span className="status-label">{badge.label}</span>
+      </div>
+
+      <div className="status-stat-pill">
+        <span className="stat-label">Spans:</span>
+        <span className="stat-value">{spanCount}</span>
+        {receivedCount !== spanCount && (
+          <span className="stat-sub">({receivedCount} events)</span>
+        )}
+      </div>
+
+      {runId && (
+        <div className="status-stat-pill run-pill" title={`Active Run ID: ${runId}`}>
+          <span className="stat-label">Run:</span>
+          <span className="stat-value mono">
+            {runId.length > 16 ? `${runId.substring(0, 14)}…` : runId}
+          </span>
+        </div>
+      )}
+
+      {serverVersion && (
+        <div className="status-stat-pill version-pill" title="Server Version">
+          <span className="stat-label">v</span>
+          <span className="stat-value">{serverVersion}</span>
+        </div>
+      )}
+
+      {onClear && spanCount > 0 && (
+        <button
+          onClick={onClear}
+          className="clear-button"
+          title="Clear local spans timeline"
+          aria-label="Clear local spans"
+        >
+          <Trash2 size={13} />
+          <span>Clear</span>
+        </button>
+      )}
+    </div>
+  );
+};

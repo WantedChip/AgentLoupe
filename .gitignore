@@ -13,3 +13,9 @@ build/
 
 # AgentLoupe local trace database
 .agentloupe/
+
+# Frontend
+ui/node_modules/
+ui/dist/
+*.tsbuildinfo
+

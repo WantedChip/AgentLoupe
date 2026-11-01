@@ -15,7 +15,7 @@ import sys
 import time
 from typing import Any, AsyncGenerator
 
-from fastapi import FastAPI, HTTPException, Request, Response, status
+from fastapi import FastAPI, HTTPException, Request, Response, WebSocket, WebSocketDisconnect, status
 from google.protobuf import json_format
 from opentelemetry.proto.collector.trace.v1.trace_service_pb2 import (
     ExportTraceServiceRequest,
@@ -23,8 +23,16 @@ from opentelemetry.proto.collector.trace.v1.trace_service_pb2 import (
 )
 from opentelemetry.proto.common.v1.common_pb2 import AnyValue
 from opentelemetry.proto.trace.v1.trace_pb2 import Span, Status
+from starlette.staticfiles import StaticFiles
 
 from agentloupe._version import __version__
+from agentloupe.server.ws import (
+    ConnectionManager,
+    get_recent_spans,
+    make_backlog_event,
+    make_hello_event,
+    make_span_event,
+)
 from agentloupe.storage.db import get_connection, get_db_path, init_db
 
 logger = logging.getLogger(__name__)
@@ -258,6 +266,7 @@ class ServerState:
         self.is_shutting_down = False
         self.lock_file = lock_file or (Path(self.db_path).parent / "server.lock")
         self._idle_task: asyncio.Task[None] | None = None
+        self.connection_manager = ConnectionManager()
 
     def record_activity(self) -> None:
         """Update activity timestamp."""
@@ -304,6 +313,11 @@ def create_app(
             """Background watcher checking for inactivity timeout."""
             while not state.is_shutting_down:
                 await asyncio.sleep(min(2.0, max(0.2, state.idle_timeout / 5 if state.idle_timeout > 0 else 2.0)))
+                # If there are active WebSocket connections, keep server alive
+                if state.connection_manager.active_count() > 0:
+                    state.record_activity()
+                    continue
+
                 if state.idle_timeout > 0:
                     idle_sec = time.time() - state.last_activity
                     if idle_sec >= state.idle_timeout:
@@ -380,6 +394,34 @@ def create_app(
 
         asyncio.create_task(_delayed_exit())
         return {"status": "shutting_down"}
+
+    @app.websocket("/ws/stream")
+    async def websocket_stream(websocket: WebSocket) -> None:
+        """WebSocket live stream endpoint for AgentLoupe spans."""
+        await state.connection_manager.connect(websocket)
+        state.record_activity()
+        try:
+            # 1. Send handshake hello
+            await websocket.send_json(make_hello_event(__version__))
+            # 2. Send backlog of recent spans
+            backlog = get_recent_spans(state.db_path, limit=200)
+            await websocket.send_json(make_backlog_event(backlog))
+            # 3. Message loop
+            while True:
+                data = await websocket.receive_text()
+                state.record_activity()
+                try:
+                    msg = json.loads(data)
+                    if msg.get("type") == "ping":
+                        await websocket.send_json({"type": "pong"})
+                except Exception:
+                    pass
+        except WebSocketDisconnect:
+            pass
+        except Exception as exc:
+            logger.debug("WebSocket client disconnected: %s", exc)
+        finally:
+            await state.connection_manager.disconnect(websocket)
 
     @app.post("/v1/traces")
     async def ingest_traces(request: Request) -> Response:
@@ -562,6 +604,52 @@ def create_app(
                 detail=f"Database error writing spans: {exc}",
             )
 
+        # Broadcast live spans to all connected WebSockets
+        if span_rows:
+            events_by_span: dict[str, list[dict[str, Any]]] = {}
+            for ev_row in event_rows:
+                s_id, ev_name, ev_ts, ev_attrs_json = ev_row
+                try:
+                    ev_attrs = json.loads(ev_attrs_json) if isinstance(ev_attrs_json, str) else ev_attrs_json
+                except Exception:
+                    ev_attrs = {}
+                events_by_span.setdefault(s_id, []).append({
+                    "name": ev_name,
+                    "timestamp": ev_ts,
+                    "attributes": ev_attrs,
+                })
+
+            for r in span_rows:
+                t_id, s_id, p_id, s_name, s_kind, s_start, s_end, s_status, s_msg, s_res_json, s_attrs_json = r
+                try:
+                    res_dict = json.loads(s_res_json) if isinstance(s_res_json, str) else s_res_json
+                except Exception:
+                    res_dict = {}
+                try:
+                    attrs_dict = json.loads(s_attrs_json) if isinstance(s_attrs_json, str) else s_attrs_json
+                except Exception:
+                    attrs_dict = {}
+
+                run_id = attrs_dict.get("agentloupe.run_id") or t_id
+                s_events = events_by_span.get(s_id, [])
+
+                span_dict = {
+                    "trace_id": t_id,
+                    "span_id": s_id,
+                    "parent_span_id": p_id,
+                    "name": s_name,
+                    "kind": s_kind,
+                    "start_time": s_start,
+                    "end_time": s_end,
+                    "status": s_status,
+                    "status_message": s_msg,
+                    "resource": res_dict,
+                    "attributes": attrs_dict,
+                    "run_id": run_id,
+                    "events": s_events,
+                }
+                await state.connection_manager.broadcast(make_span_event(span_dict))
+
         # Return standard OTLP response
         if is_proto:
             resp = ExportTraceServiceResponse()
@@ -571,6 +659,19 @@ def create_app(
                 content=json.dumps({"partialSuccess": {}}),
                 media_type="application/json",
             )
+
+    # Mount frontend static distribution if built
+    ui_dist_candidates = [
+        os.environ.get("AGENTLOUPE_UI_DIST"),
+        str(Path(__file__).resolve().parent.parent.parent.parent / "ui" / "dist"),
+    ]
+    for candidate in ui_dist_candidates:
+        if candidate:
+            cand_path = Path(candidate)
+            if cand_path.is_dir() and (cand_path / "index.html").exists():
+                logger.info("Mounting UI static files from: %s", cand_path)
+                app.mount("/", StaticFiles(directory=str(cand_path), html=True), name="ui")
+                break
 
     return app
 
