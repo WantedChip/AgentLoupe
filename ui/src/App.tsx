@@ -1,15 +1,18 @@
 import React, { useState } from 'react';
 import { useSpanStream } from './hooks/useSpanStream';
+import { useSpanStore } from './state/spanStore';
 import { ConnectionStatus } from './components/ConnectionStatus';
 import { TimelineView } from './components/timeline/TimelineView';
-import { Radio, Search, Layers, Clock, Table } from 'lucide-react';
+import { GraphView } from './components/graph/GraphView';
+import { Radio, Search, Layers, Clock, Table, Network } from 'lucide-react';
 
 export const App: React.FC = () => {
   const { spans, status, runId, receivedCount, serverVersion, clearSpans } =
     useSpanStream();
 
-  const [activeTab, setActiveTab] = useState<'timeline' | 'table'>('timeline');
-  const [selectedSpanId, setSelectedSpanId] = useState<string | null>(null);
+  const { selectedSpanId, selectedNodeId, selectSpan, selectNode } = useSpanStore();
+
+  const [activeTab, setActiveTab] = useState<'timeline' | 'graph' | 'table'>('timeline');
 
   const formatDuration = (startNano: number, endNano: number | null): string => {
     if (!endNano) return 'running...';
@@ -84,6 +87,16 @@ export const App: React.FC = () => {
             <button
               type="button"
               role="tab"
+              aria-selected={activeTab === 'graph'}
+              className={`view-tab-btn ${activeTab === 'graph' ? 'view-tab-active' : ''}`}
+              onClick={() => setActiveTab('graph')}
+            >
+              <Network size={14} />
+              <span>Pipeline Graph</span>
+            </button>
+            <button
+              type="button"
+              role="tab"
               aria-selected={activeTab === 'table'}
               className={`view-tab-btn ${activeTab === 'table' ? 'view-tab-active' : ''}`}
               onClick={() => setActiveTab('table')}
@@ -98,7 +111,15 @@ export const App: React.FC = () => {
           <TimelineView
             spans={spans}
             selectedSpanId={selectedSpanId}
-            onSelectSpan={setSelectedSpanId}
+            onSelectSpan={selectSpan}
+          />
+        ) : activeTab === 'graph' ? (
+          <GraphView
+            spans={spans}
+            selectedNodeId={selectedNodeId}
+            selectedSpanId={selectedSpanId}
+            onSelectNode={selectNode}
+            onSelectSpan={selectSpan}
           />
         ) : (
           /* Fallback / Detailed Raw Table View */
@@ -136,7 +157,7 @@ export const App: React.FC = () => {
                       <tr
                         key={span.span_id}
                         className={span.span_id === selectedSpanId ? 'timeline-row-selected' : ''}
-                        onClick={() => setSelectedSpanId(span.span_id)}
+                        onClick={() => selectSpan(span.span_id)}
                         style={{ cursor: 'pointer' }}
                       >
                         <td className="mono">{formatTimestamp(span.start_time)}</td>
