@@ -816,6 +816,69 @@ def create_app(
             "spans": span_dicts,
         }
 
+    @app.get("/api/runs/diff")
+    async def diff_runs_endpoint(
+        a: str,
+        b: str,
+    ) -> Any:
+        """Compare two execution runs and return a structured RunDiff description.
+
+        Query parameters:
+        - a: Baseline run_id
+        - b: Comparison run_id
+        """
+        from agentloupe.diff.engine import diff_runs
+        from agentloupe.replay.export import build_run_bundle
+
+        state.record_activity()
+
+        if not a or not b:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Both 'a' and 'b' query parameters must be specified",
+            )
+
+        # Validate existence of both runs
+        try:
+            bundle_a = build_run_bundle(a, db_path=state.db_path)
+        except Exception as exc:
+            logger.exception("Failed to query run '%s': %s", a, exc)
+            raise HTTPException(
+                status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+                detail=f"Database error querying run '{a}': {exc}",
+            )
+
+        if not bundle_a.spans and not bundle_a.checkpoints:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail=f"Run '{a}' not found or contains no telemetry data",
+            )
+
+        try:
+            bundle_b = build_run_bundle(b, db_path=state.db_path)
+        except Exception as exc:
+            logger.exception("Failed to query run '%s': %s", b, exc)
+            raise HTTPException(
+                status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+                detail=f"Database error querying run '{b}': {exc}",
+            )
+
+        if not bundle_b.spans and not bundle_b.checkpoints:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail=f"Run '{b}' not found or contains no telemetry data",
+            )
+
+        try:
+            diff_result = diff_runs(bundle_a, bundle_b, db_path=state.db_path)
+            return diff_result
+        except Exception as exc:
+            logger.exception("Failed to diff runs '%s' and '%s': %s", a, b, exc)
+            raise HTTPException(
+                status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+                detail=f"Error computing diff: {exc}",
+            )
+
     # Mount frontend static distribution if built
     ui_dist_candidates = [
         os.environ.get("AGENTLOUPE_UI_DIST"),

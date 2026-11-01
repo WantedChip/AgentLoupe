@@ -2,6 +2,15 @@
 
 from agentloupe._version import __version__
 from agentloupe.capture.checkpoint_saver import AgentLoupeCheckpointer
+from agentloupe.diff.engine import diff_runs
+from agentloupe.diff.schema import (
+    AlignedStep,
+    DiffSummary,
+    DivergingEdge,
+    RunDiff,
+    StateDiff,
+    ValueDiff,
+)
 from agentloupe.integrations.langgraph import (
     AgentLoupeCallbackHandler,
     clear_thread_run_mappings,
@@ -56,23 +65,30 @@ from agentloupe.storage.db import (
 __all__ = [
     "AgentLoupeCallbackHandler",
     "AgentLoupeCheckpointer",
+    "AlignedStep",
     "CheckpointRecord",
     "CheckpointRecordExport",
     "ConnectionManager",
+    "DiffSummary",
+    "DivergingEdge",
     "LazyServerSpanExporter",
     "PYDANTIC_AI_DIVERGENCE_MAP",
     "RunBundle",
+    "RunDiff",
     "RunMetadata",
     "SQLiteSpanExporter",
     "SpanEventExport",
     "SpanEventRecordExport",
     "SpanRecordExport",
+    "StateDiff",
+    "ValueDiff",
     "__version__",
     "app",
     "build_run_bundle",
     "clear_thread_run_mappings",
     "create_app",
     "create_tracer_provider",
+    "diff_runs",
     "ensure_server_running",
     "export_run",
     "get_checkpoint",
