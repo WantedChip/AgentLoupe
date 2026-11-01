@@ -11,6 +11,7 @@ from dataclasses import dataclass, field
 import json
 import logging
 import os
+from pathlib import Path
 import threading
 import time
 from typing import Any
@@ -50,6 +51,38 @@ logger = logging.getLogger(__name__)
 
 MAX_PAYLOAD_SIZE = 64 * 1024  # 64 KB truncation guard per field
 ENV_CAPTURE_PAYLOADS = "AGENTLOUPE_CAPTURE_PAYLOADS"
+
+# Global thread_id <-> run_id registry to link LangGraph checkpoints and OTel spans
+_THREAD_TO_RUN_MAP: dict[str, str] = {}
+_RUN_TO_THREAD_MAP: dict[str, str] = {}
+_MAP_LOCK = threading.Lock()
+
+
+def register_thread_run(thread_id: str, run_id: str) -> None:
+    """Register mapping from LangGraph thread_id to AgentLoupe run_id."""
+    with _MAP_LOCK:
+        _THREAD_TO_RUN_MAP[thread_id] = run_id
+        _RUN_TO_THREAD_MAP[run_id] = thread_id
+
+
+def get_run_id_for_thread(thread_id: str) -> str | None:
+    """Retrieve the active AgentLoupe run_id for a given LangGraph thread_id."""
+    with _MAP_LOCK:
+        return _THREAD_TO_RUN_MAP.get(thread_id)
+
+
+def get_thread_id_for_run(run_id: str) -> str | None:
+    """Retrieve the LangGraph thread_id mapped to an AgentLoupe run_id."""
+    with _MAP_LOCK:
+        return _RUN_TO_THREAD_MAP.get(run_id)
+
+
+def clear_thread_run_mappings() -> None:
+    """Clear all thread_id <-> run_id mappings."""
+    with _MAP_LOCK:
+        _THREAD_TO_RUN_MAP.clear()
+        _RUN_TO_THREAD_MAP.clear()
+
 
 
 def _json_default(obj: Any) -> Any:
@@ -257,6 +290,17 @@ class AgentLoupeCallbackHandler(BaseCallbackHandler):
             elif parent_key is not None and kwargs.get("name") and kwargs.get("name") != "LangGraph":
                 node_name = str(kwargs.get("name"))
 
+            # Determine thread_id if available in metadata or config
+            thread_id = None
+            if metadata and hasattr(metadata, "get"):
+                thread_id = metadata.get("thread_id")
+            if thread_id is None:
+                cfg = kwargs.get("config")
+                if isinstance(cfg, dict):
+                    configurable = cfg.get("configurable")
+                    if isinstance(configurable, dict):
+                        thread_id = configurable.get("thread_id")
+
             with self._lock:
                 if parent_key is not None:
                     self._parent_map[run_key] = parent_key
@@ -264,6 +308,12 @@ class AgentLoupeCallbackHandler(BaseCallbackHandler):
                 parent_ctx, root_run_id = self._resolve_parent_context(parent_key)
                 if root_run_id is None:
                     root_run_id = parent_key or run_key
+
+                if thread_id is not None:
+                    thread_id_str = str(thread_id)
+                    register_thread_run(thread_id_str, root_run_id)
+                else:
+                    thread_id_str = get_thread_id_for_run(root_run_id)
 
                 if node_name:
                     span_name = node_name
@@ -287,6 +337,8 @@ class AgentLoupeCallbackHandler(BaseCallbackHandler):
 
                 span.set_attribute(GEN_AI_SYSTEM, GenAiSystem.LANGGRAPH.value)
                 span.set_attribute(AGENTLOUPE_RUN_ID, root_run_id)
+                if thread_id_str:
+                    span.set_attribute("agentloupe.thread_id", thread_id_str)
 
                 if node_name:
                     span.set_attribute(AGENTLOUPE_NODE_NAME, node_name)
@@ -546,6 +598,9 @@ class AgentLoupeCallbackHandler(BaseCallbackHandler):
                 )
                 span.set_attribute(GEN_AI_OPERATION_NAME, op_name)
                 span.set_attribute(AGENTLOUPE_RUN_ID, root_run_id)
+                thread_id_str = get_thread_id_for_run(root_run_id)
+                if thread_id_str:
+                    span.set_attribute("agentloupe.thread_id", thread_id_str)
 
                 inv_params = kwargs.get("invocation_params")
                 if isinstance(inv_params, dict):
@@ -847,6 +902,9 @@ class AgentLoupeCallbackHandler(BaseCallbackHandler):
                 span.set_attribute(GEN_AI_OPERATION_NAME, GenAiOperationName.EXECUTE_TOOL.value)
                 span.set_attribute(AGENTLOUPE_RUN_ID, root_run_id)
                 span.set_attribute("agentloupe.tool.name", tool_name)
+                thread_id_str = get_thread_id_for_run(root_run_id)
+                if thread_id_str:
+                    span.set_attribute("agentloupe.thread_id", thread_id_str)
 
                 if self.capture_payloads:
                     tool_input = inputs if inputs is not None else input_str
@@ -943,11 +1001,15 @@ def instrument(
     tracer: trace.Tracer | None = None,
     tracer_provider: TracerProvider | None = None,
     capture_payloads: bool | None = None,
+    checkpointer: Any = None,
+    db_path: str | Path | None = None,
 ) -> Any:
-    """Instrument a compiled LangGraph graph with the AgentLoupe callback handler.
+    """Instrument a compiled LangGraph graph with the AgentLoupe callback handler and checkpointer.
 
     Attaches an AgentLoupeCallbackHandler to the graph configuration so all invocations
     (.invoke, .stream, .batch) are automatically traced without modifying pipeline logic.
+    If a checkpointer is provided or already attached on the graph, wraps it with
+    AgentLoupeCheckpointer to capture state snapshots into SQLite.
 
     Args:
         graph: A compiled LangGraph graph (CompiledStateGraph / Pregel).
@@ -955,16 +1017,32 @@ def instrument(
         tracer: Optional explicit OpenTelemetry Tracer.
         tracer_provider: Optional TracerProvider to obtain tracer from.
         capture_payloads: Optional toggle for full input/output payload capture.
+        checkpointer: Optional checkpointer instance, True to auto-attach, or False to skip.
+        db_path: Optional custom path for the AgentLoupe SQLite database.
 
     Returns:
         The instrumented graph.
     """
+    from agentloupe.capture.checkpoint_saver import AgentLoupeCheckpointer
+
     if handler is None:
         handler = AgentLoupeCallbackHandler(
             tracer=tracer,
             tracer_provider=tracer_provider,
             capture_payloads=capture_payloads,
         )
+
+    # Checkpointer wiring
+    if checkpointer is not None and checkpointer is not False:
+        if isinstance(checkpointer, AgentLoupeCheckpointer):
+            graph.checkpointer = checkpointer
+        elif checkpointer is True:
+            graph.checkpointer = AgentLoupeCheckpointer(db_path=db_path)
+        else:
+            graph.checkpointer = AgentLoupeCheckpointer(base_checkpointer=checkpointer, db_path=db_path)
+    elif checkpointer is None and getattr(graph, "checkpointer", None) is not None:
+        if not isinstance(graph.checkpointer, AgentLoupeCheckpointer):
+            graph.checkpointer = AgentLoupeCheckpointer(base_checkpointer=graph.checkpointer, db_path=db_path)
 
     # If graph has a mutable config dictionary (typical for CompiledStateGraph / Pregel)
     if hasattr(graph, "config"):

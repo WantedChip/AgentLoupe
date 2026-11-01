@@ -2,12 +2,15 @@
 
 from __future__ import annotations
 
+from contextlib import contextmanager
+from dataclasses import dataclass
+import importlib.resources
+import json
 import os
 from pathlib import Path
 import sqlite3
-from typing import Generator
-from contextlib import contextmanager
-import importlib.resources
+import time
+from typing import Any, Generator
 
 
 DEFAULT_DB_DIR = ".agentloupe"
@@ -103,5 +106,238 @@ def db_session(db_path: str | Path | None = None) -> Generator[sqlite3.Connectio
     conn = get_connection(db_path)
     try:
         yield conn
+    finally:
+        conn.close()
+
+
+@dataclass
+class CheckpointRecord:
+    """Represents a captured state checkpoint record from SQLite storage."""
+
+    checkpoint_id: str
+    thread_id: str
+    run_id: str
+    parent_checkpoint_id: str | None
+    checkpoint_ns: str
+    superstep_index: int
+    state_blob: str
+    metadata_json: str
+    checkpoint_json: str
+    created_at: int
+    _state: Any = None
+    _metadata: dict[str, Any] | None = None
+    _checkpoint: dict[str, Any] | None = None
+
+    @property
+    def state(self) -> Any:
+        """Parsed state object from state_blob JSON."""
+        if self._state is None:
+            try:
+                self._state = json.loads(self.state_blob)
+            except Exception:
+                self._state = self.state_blob
+        return self._state
+
+    @property
+    def metadata(self) -> dict[str, Any]:
+        """Parsed metadata dictionary from metadata_json."""
+        if self._metadata is None:
+            try:
+                self._metadata = json.loads(self.metadata_json)
+            except Exception:
+                self._metadata = {}
+        return self._metadata
+
+    @property
+    def checkpoint(self) -> dict[str, Any]:
+        """Parsed raw checkpoint dictionary from checkpoint_json."""
+        if self._checkpoint is None:
+            try:
+                self._checkpoint = json.loads(self.checkpoint_json)
+            except Exception:
+                self._checkpoint = {}
+        return self._checkpoint
+
+    def __getitem__(self, item: str) -> Any:
+        if item == "state":
+            return self.state
+        if item == "metadata":
+            return self.metadata
+        if item == "checkpoint":
+            return self.checkpoint
+        if hasattr(self, item):
+            return getattr(self, item)
+        raise KeyError(item)
+
+    def get(self, item: str, default: Any = None) -> Any:
+        try:
+            return self[item]
+        except KeyError:
+            return default
+
+
+def insert_checkpoint(
+    checkpoint_data: dict[str, Any],
+    db_path: str | Path | None = None,
+) -> None:
+    """Insert or replace a checkpoint record in SQLite storage."""
+    conn = get_connection(db_path)
+    try:
+        conn.execute(
+            """
+            INSERT OR REPLACE INTO checkpoints (
+                checkpoint_id,
+                thread_id,
+                run_id,
+                parent_checkpoint_id,
+                checkpoint_ns,
+                superstep_index,
+                state_blob,
+                metadata_json,
+                checkpoint_json,
+                created_at
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
+            """,
+            (
+                str(checkpoint_data["checkpoint_id"]),
+                str(checkpoint_data["thread_id"]),
+                str(checkpoint_data["run_id"]),
+                checkpoint_data.get("parent_checkpoint_id"),
+                str(checkpoint_data.get("checkpoint_ns", "")),
+                int(checkpoint_data.get("superstep_index", 0)),
+                str(checkpoint_data.get("state_blob", "{}")),
+                str(checkpoint_data.get("metadata_json", "{}")),
+                str(checkpoint_data.get("checkpoint_json", "{}")),
+                int(checkpoint_data.get("created_at", int(time.time() * 1000))),
+            ),
+        )
+        conn.commit()
+    finally:
+        conn.close()
+
+
+def get_checkpoints(
+    run_id: str,
+    db_path: str | Path | None = None,
+) -> list[CheckpointRecord]:
+    """Retrieve all checkpoints for a given run_id, ordered by superstep_index and created_at."""
+    init_db(db_path)
+    conn = get_connection(db_path)
+    try:
+        cursor = conn.execute(
+            """
+            SELECT checkpoint_id, thread_id, run_id, parent_checkpoint_id, checkpoint_ns,
+                   superstep_index, state_blob, metadata_json, checkpoint_json, created_at
+            FROM checkpoints
+            WHERE run_id = ?
+            ORDER BY superstep_index ASC, created_at ASC;
+            """,
+            (str(run_id),),
+        )
+        rows = cursor.fetchall()
+        return [
+            CheckpointRecord(
+                checkpoint_id=r["checkpoint_id"],
+                thread_id=r["thread_id"],
+                run_id=r["run_id"],
+                parent_checkpoint_id=r["parent_checkpoint_id"],
+                checkpoint_ns=r["checkpoint_ns"],
+                superstep_index=r["superstep_index"],
+                state_blob=r["state_blob"],
+                metadata_json=r["metadata_json"],
+                checkpoint_json=r["checkpoint_json"],
+                created_at=r["created_at"],
+            )
+            for r in rows
+        ]
+    finally:
+        conn.close()
+
+
+def get_checkpoints_for_thread(
+    thread_id: str,
+    db_path: str | Path | None = None,
+) -> list[CheckpointRecord]:
+    """Retrieve all checkpoints for a given thread_id, ordered by superstep_index and created_at."""
+    init_db(db_path)
+    conn = get_connection(db_path)
+    try:
+        cursor = conn.execute(
+            """
+            SELECT checkpoint_id, thread_id, run_id, parent_checkpoint_id, checkpoint_ns,
+                   superstep_index, state_blob, metadata_json, checkpoint_json, created_at
+            FROM checkpoints
+            WHERE thread_id = ?
+            ORDER BY superstep_index ASC, created_at ASC;
+            """,
+            (str(thread_id),),
+        )
+        rows = cursor.fetchall()
+        return [
+            CheckpointRecord(
+                checkpoint_id=r["checkpoint_id"],
+                thread_id=r["thread_id"],
+                run_id=r["run_id"],
+                parent_checkpoint_id=r["parent_checkpoint_id"],
+                checkpoint_ns=r["checkpoint_ns"],
+                superstep_index=r["superstep_index"],
+                state_blob=r["state_blob"],
+                metadata_json=r["metadata_json"],
+                checkpoint_json=r["checkpoint_json"],
+                created_at=r["created_at"],
+            )
+            for r in rows
+        ]
+    finally:
+        conn.close()
+
+
+def get_checkpoint(
+    checkpoint_id: str,
+    thread_id: str | None = None,
+    checkpoint_ns: str = "",
+    db_path: str | Path | None = None,
+) -> CheckpointRecord | None:
+    """Retrieve a single checkpoint record by ID."""
+    init_db(db_path)
+    conn = get_connection(db_path)
+    try:
+        if thread_id is not None:
+            cursor = conn.execute(
+                """
+                SELECT checkpoint_id, thread_id, run_id, parent_checkpoint_id, checkpoint_ns,
+                       superstep_index, state_blob, metadata_json, checkpoint_json, created_at
+                FROM checkpoints
+                WHERE checkpoint_id = ? AND thread_id = ? AND checkpoint_ns = ?
+                LIMIT 1;
+                """,
+                (str(checkpoint_id), str(thread_id), str(checkpoint_ns)),
+            )
+        else:
+            cursor = conn.execute(
+                """
+                SELECT checkpoint_id, thread_id, run_id, parent_checkpoint_id, checkpoint_ns,
+                       superstep_index, state_blob, metadata_json, checkpoint_json, created_at
+                FROM checkpoints
+                WHERE checkpoint_id = ?
+                LIMIT 1;
+                """,
+                (str(checkpoint_id),),
+            )
+        row = cursor.fetchone()
+        if row is None:
+            return None
+        return CheckpointRecord(
+            checkpoint_id=row["checkpoint_id"],
+            thread_id=row["thread_id"],
+            run_id=row["run_id"],
+            parent_checkpoint_id=row["parent_checkpoint_id"],
+            checkpoint_ns=row["checkpoint_ns"],
+            superstep_index=row["superstep_index"],
+            state_blob=row["state_blob"],
+            metadata_json=row["metadata_json"],
+            checkpoint_json=row["checkpoint_json"],
+            created_at=row["created_at"],
+        )
     finally:
         conn.close()

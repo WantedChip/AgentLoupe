@@ -39,3 +39,24 @@ CREATE TABLE IF NOT EXISTS span_events (
 
 CREATE INDEX IF NOT EXISTS idx_span_events_span_id ON span_events(span_id);
 CREATE INDEX IF NOT EXISTS idx_span_events_timestamp ON span_events(timestamp);
+
+-- Phase v0.3.1 Foundation: LangGraph State Checkpoint Capture
+CREATE TABLE IF NOT EXISTS checkpoints (
+    checkpoint_id TEXT NOT NULL,
+    thread_id TEXT NOT NULL,
+    run_id TEXT NOT NULL,
+    parent_checkpoint_id TEXT,
+    checkpoint_ns TEXT NOT NULL DEFAULT '',
+    superstep_index INTEGER NOT NULL DEFAULT 0,
+    state_blob TEXT NOT NULL,
+    metadata_json TEXT NOT NULL DEFAULT '{}',
+    checkpoint_json TEXT NOT NULL DEFAULT '{}',
+    created_at INTEGER NOT NULL,
+    PRIMARY KEY (thread_id, checkpoint_ns, checkpoint_id)
+);
+
+CREATE INDEX IF NOT EXISTS idx_checkpoints_run_id ON checkpoints(run_id);
+CREATE INDEX IF NOT EXISTS idx_checkpoints_thread_id ON checkpoints(thread_id);
+CREATE INDEX IF NOT EXISTS idx_checkpoints_superstep ON checkpoints(run_id, superstep_index);
+CREATE INDEX IF NOT EXISTS idx_checkpoints_created_at ON checkpoints(created_at);
+
