@@ -1,11 +1,15 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { useSpanStream } from './hooks/useSpanStream';
 import { ConnectionStatus } from './components/ConnectionStatus';
-import { Radio, Search, Layers } from 'lucide-react';
+import { TimelineView } from './components/timeline/TimelineView';
+import { Radio, Search, Layers, Clock, Table } from 'lucide-react';
 
 export const App: React.FC = () => {
   const { spans, status, runId, receivedCount, serverVersion, clearSpans } =
     useSpanStream();
+
+  const [activeTab, setActiveTab] = useState<'timeline' | 'table'>('timeline');
+  const [selectedSpanId, setSelectedSpanId] = useState<string | null>(null);
 
   const formatDuration = (startNano: number, endNano: number | null): string => {
     if (!endNano) return 'running...';
@@ -55,92 +59,133 @@ export const App: React.FC = () => {
         />
       </header>
 
-      {/* Main Content: Live Span Stream */}
+      {/* Main Content: Telemetry & Timeline Views */}
       <main className="stream-panel">
         <div className="panel-header">
           <div>
-            <h2 className="panel-title">Live Telemetry Stream</h2>
+            <h2 className="panel-title">Execution Telemetry</h2>
             <p className="panel-subtitle">
-              Real-time OpenTelemetry span stream over WebSocket
+              Live OpenTelemetry span stream over WebSocket
             </p>
+          </div>
+
+          {/* View Mode Switcher */}
+          <div className="view-tabs" role="tablist" aria-label="Telemetry View Modes">
+            <button
+              type="button"
+              role="tab"
+              aria-selected={activeTab === 'timeline'}
+              className={`view-tab-btn ${activeTab === 'timeline' ? 'view-tab-active' : ''}`}
+              onClick={() => setActiveTab('timeline')}
+            >
+              <Clock size={14} />
+              <span>Timeline Waterfall</span>
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={activeTab === 'table'}
+              className={`view-tab-btn ${activeTab === 'table' ? 'view-tab-active' : ''}`}
+              onClick={() => setActiveTab('table')}
+            >
+              <Table size={14} />
+              <span>Raw Stream</span>
+            </button>
           </div>
         </div>
 
-        {spans.length === 0 ? (
-          <div className="empty-state">
-            <Radio size={48} className="empty-icon animate-pulse" />
-            <div className="empty-title">Waiting for agent telemetry...</div>
-            <p className="empty-desc">
-              Connect your LangGraph or PydanticAI application to AgentLoupe.
-              Captured spans and execution events will stream here live.
-            </p>
-          </div>
+        {activeTab === 'timeline' ? (
+          <TimelineView
+            spans={spans}
+            selectedSpanId={selectedSpanId}
+            onSelectSpan={setSelectedSpanId}
+          />
         ) : (
-          <div className="spans-table-container">
-            <table className="spans-table">
-              <thead>
-                <tr>
-                  <th>Time</th>
-                  <th>Span Name</th>
-                  <th>Kind</th>
-                  <th>Model / Target</th>
-                  <th>Duration</th>
-                  <th>Status</th>
-                  <th>Span ID</th>
-                </tr>
-              </thead>
-              <tbody>
-                {spans.map((span) => {
-                  const model =
-                    span.attributes?.['gen_ai.request.model'] ||
-                    span.attributes?.['gen_ai.system'] ||
-                    null;
+          /* Fallback / Detailed Raw Table View */
+          spans.length === 0 ? (
+            <div className="empty-state">
+              <Radio size={48} className="empty-icon animate-pulse" />
+              <div className="empty-title">Waiting for agent telemetry...</div>
+              <p className="empty-desc">
+                Connect your LangGraph or PydanticAI application to AgentLoupe.
+                Captured spans and execution events will stream here live.
+              </p>
+            </div>
+          ) : (
+            <div className="spans-table-container">
+              <table className="spans-table">
+                <thead>
+                  <tr>
+                    <th>Time</th>
+                    <th>Span Name</th>
+                    <th>Kind</th>
+                    <th>Model / Target</th>
+                    <th>Duration</th>
+                    <th>Status</th>
+                    <th>Span ID</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {spans.map((span) => {
+                    const model =
+                      span.attributes?.['gen_ai.request.model'] ||
+                      span.attributes?.['gen_ai.system'] ||
+                      null;
 
-                  return (
-                    <tr key={span.span_id}>
-                      <td className="mono">{formatTimestamp(span.start_time)}</td>
-                      <td>
-                        <span className="span-name">{span.name}</span>
-                        {span.events && span.events.length > 0 && (
+                    return (
+                      <tr
+                        key={span.span_id}
+                        className={span.span_id === selectedSpanId ? 'timeline-row-selected' : ''}
+                        onClick={() => setSelectedSpanId(span.span_id)}
+                        style={{ cursor: 'pointer' }}
+                      >
+                        <td className="mono">{formatTimestamp(span.start_time)}</td>
+                        <td>
+                          <span className="span-name">{span.name}</span>
+                          {span.events && span.events.length > 0 && (
+                            <span
+                              className="stat-sub"
+                              style={{ marginLeft: '0.5rem' }}
+                              title={`${span.events.length} events recorded`}
+                            >
+                              <Layers
+                                size={11}
+                                style={{ display: 'inline', verticalAlign: 'middle', marginRight: 2 }}
+                              />
+                              {span.events.length}
+                            </span>
+                          )}
+                        </td>
+                        <td>{span.kind}</td>
+                        <td>
+                          {model ? (
+                            <span className="badge-model">{model}</span>
+                          ) : (
+                            <span className="stat-muted">—</span>
+                          )}
+                        </td>
+                        <td className="mono">
+                          {formatDuration(span.start_time, span.end_time)}
+                        </td>
+                        <td>
                           <span
-                            className="stat-sub"
-                            style={{ marginLeft: '0.5rem' }}
-                            title={`${span.events.length} events recorded`}
+                            className={`span-status-tag ${getStatusTagClass(
+                              span.status
+                            )}`}
                           >
-                            <Layers size={11} style={{ display: 'inline', verticalAlign: 'middle', marginRight: 2 }} />
-                            {span.events.length}
+                            {span.status || 'UNSET'}
                           </span>
-                        )}
-                      </td>
-                      <td>{span.kind}</td>
-                      <td>
-                        {model ? (
-                          <span className="badge-model">{model}</span>
-                        ) : (
-                          <span className="stat-muted">—</span>
-                        )}
-                      </td>
-                      <td className="mono">
-                        {formatDuration(span.start_time, span.end_time)}
-                      </td>
-                      <td>
-                        <span
-                          className={`span-status-tag ${getStatusTagClass(
-                            span.status
-                          )}`}
-                        >
-                          {span.status || 'UNSET'}
-                        </span>
-                      </td>
-                      <td className="mono stat-sub" title={span.span_id}>
-                        {span.span_id.substring(0, 8)}…
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
+                        </td>
+                        <td className="mono stat-sub" title={span.span_id}>
+                          {span.span_id.substring(0, 8)}…
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          )
         )}
       </main>
     </div>
