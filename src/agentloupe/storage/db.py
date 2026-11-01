@@ -478,3 +478,145 @@ def get_decision_rationales_for_run(
         ]
     finally:
         conn.close()
+
+
+@dataclass
+class NodeBaselineRecord:
+    """Represents rolling baseline statistics for a (node_id, metric) pair from SQLite storage."""
+
+    node_id: str
+    metric: str
+    sample_count: int = 0
+    running_mean: float = 0.0
+    running_m2: float = 0.0
+    updated_at: int = field(default_factory=lambda: int(time.time() * 1000))
+
+    def __getitem__(self, item: str) -> Any:
+        if hasattr(self, item):
+            return getattr(self, item)
+        raise KeyError(item)
+
+    def get(self, item: str, default: Any = None) -> Any:
+        try:
+            return self[item]
+        except KeyError:
+            return default
+
+
+def upsert_node_baseline(
+    record: NodeBaselineRecord | dict[str, Any],
+    db_path: str | Path | sqlite3.Connection | None = None,
+) -> None:
+    """Insert or update a node baseline statistics record."""
+    should_close = False
+    if isinstance(db_path, sqlite3.Connection):
+        conn = db_path
+    else:
+        init_db(db_path)
+        conn = get_connection(db_path)
+        should_close = True
+    try:
+        if isinstance(record, dict):
+            node_id = str(record["node_id"])
+            metric = str(record["metric"])
+            sample_count = int(record["sample_count"])
+            running_mean = float(record["running_mean"])
+            running_m2 = float(record["running_m2"])
+            updated_at = int(record.get("updated_at") or int(time.time() * 1000))
+        else:
+            node_id = str(record.node_id)
+            metric = str(record.metric)
+            sample_count = int(record.sample_count)
+            running_mean = float(record.running_mean)
+            running_m2 = float(record.running_m2)
+            updated_at = int(record.updated_at)
+
+        conn.execute(
+            """
+            INSERT OR REPLACE INTO node_baseline_stats (
+                node_id, metric, sample_count, running_mean, running_m2, updated_at
+            ) VALUES (?, ?, ?, ?, ?, ?);
+            """,
+            (node_id, metric, sample_count, running_mean, running_m2, updated_at),
+        )
+        if should_close:
+            conn.commit()
+    finally:
+        if should_close:
+            conn.close()
+
+
+def get_node_baseline(
+    node_id: str,
+    metric: str,
+    db_path: str | Path | sqlite3.Connection | None = None,
+) -> NodeBaselineRecord | None:
+    """Retrieve a single node baseline record by (node_id, metric)."""
+    should_close = False
+    if isinstance(db_path, sqlite3.Connection):
+        conn = db_path
+    else:
+        init_db(db_path)
+        conn = get_connection(db_path)
+        should_close = True
+    try:
+        cursor = conn.execute(
+            """
+            SELECT node_id, metric, sample_count, running_mean, running_m2, updated_at
+            FROM node_baseline_stats
+            WHERE node_id = ? AND metric = ?
+            LIMIT 1;
+            """,
+            (str(node_id), str(metric)),
+        )
+        row = cursor.fetchone()
+        if row is None:
+            return None
+        return NodeBaselineRecord(
+            node_id=row["node_id"],
+            metric=row["metric"],
+            sample_count=row["sample_count"],
+            running_mean=row["running_mean"],
+            running_m2=row["running_m2"],
+            updated_at=row["updated_at"],
+        )
+    finally:
+        if should_close:
+            conn.close()
+
+
+def get_all_node_baselines(
+    db_path: str | Path | sqlite3.Connection | None = None,
+) -> list[NodeBaselineRecord]:
+    """Retrieve all node baseline records ordered by node_id and metric."""
+    should_close = False
+    if isinstance(db_path, sqlite3.Connection):
+        conn = db_path
+    else:
+        init_db(db_path)
+        conn = get_connection(db_path)
+        should_close = True
+    try:
+        cursor = conn.execute(
+            """
+            SELECT node_id, metric, sample_count, running_mean, running_m2, updated_at
+            FROM node_baseline_stats
+            ORDER BY node_id ASC, metric ASC;
+            """
+        )
+        rows = cursor.fetchall()
+        return [
+            NodeBaselineRecord(
+                node_id=r["node_id"],
+                metric=r["metric"],
+                sample_count=r["sample_count"],
+                running_mean=r["running_mean"],
+                running_m2=r["running_m2"],
+                updated_at=r["updated_at"],
+            )
+            for r in rows
+        ]
+    finally:
+        if should_close:
+            conn.close()
+

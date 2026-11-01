@@ -1,6 +1,13 @@
 """AgentLoupe: Zero-infra, OpenTelemetry-native local debugger for multi-agent LLM pipelines."""
 
 from agentloupe._version import __version__
+from agentloupe.analysis.baseline import (
+    BaselineResult,
+    get_all_baselines,
+    get_baseline,
+    record_span_metrics,
+    update_baseline,
+)
 from agentloupe.capture.checkpoint_saver import AgentLoupeCheckpointer
 from agentloupe.capture.rationale import (
     DecisionRationale,
@@ -80,6 +87,8 @@ from agentloupe.server.ws import ConnectionManager
 from agentloupe.storage.db import (
     CheckpointRecord,
     DecisionRationaleRecord,
+    NodeBaselineRecord,
+    get_all_node_baselines,
     get_checkpoint,
     get_checkpoints,
     get_checkpoints_for_thread,
@@ -87,9 +96,11 @@ from agentloupe.storage.db import (
     get_db_path,
     get_decision_rationale,
     get_decision_rationales_for_run,
+    get_node_baseline,
     init_db,
     insert_checkpoint,
     insert_decision_rationale,
+    upsert_node_baseline,
 )
 
 __all__ = [
@@ -97,6 +108,7 @@ __all__ = [
     "AgentLoupeCallbackHandler",
     "AgentLoupeCheckpointer",
     "AlignedStep",
+    "BaselineResult",
     "CheckpointRecord",
     "CheckpointRecordExport",
     "ConnectionManager",
@@ -108,6 +120,7 @@ __all__ = [
     "DivergingEdge",
     "ForkResult",
     "LazyServerSpanExporter",
+    "NodeBaselineRecord",
     "PYDANTIC_AI_DIVERGENCE_MAP",
     "RunBundle",
     "RunDiff",
@@ -132,6 +145,9 @@ __all__ = [
     "export_run",
     "extract_decision_rationale",
     "fork_run",
+    "get_all_baselines",
+    "get_all_node_baselines",
+    "get_baseline",
     "get_breakpoints",
     "get_checkpoint",
     "get_checkpoints",
@@ -140,6 +156,7 @@ __all__ = [
     "get_db_path",
     "get_decision_rationale",
     "get_decision_rationales_for_run",
+    "get_node_baseline",
     "get_run_id_for_thread",
     "get_session",
     "get_thread_id_for_run",
@@ -155,6 +172,7 @@ __all__ = [
     "list_sessions",
     "load_run_bundle",
     "parse_bundle",
+    "record_span_metrics",
     "register_session",
     "register_thread_run",
     "remove_breakpoint",
@@ -164,4 +182,6 @@ __all__ = [
     "stop_server",
     "sync_breakpoints_to_graph",
     "tracer",
+    "update_baseline",
+    "upsert_node_baseline",
 ]

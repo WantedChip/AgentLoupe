@@ -14,6 +14,7 @@ from opentelemetry.sdk.trace import ReadableSpan
 from opentelemetry.sdk.trace.export import SpanExporter, SpanExportResult
 from opentelemetry.trace import format_span_id, format_trace_id
 
+from agentloupe.analysis.baseline import record_span_metrics
 from agentloupe.capture.rationale import extract_decision_rationale
 from agentloupe.otel.semconv import (
     AGENTLOUPE_DECISION_CONFIDENCE,
@@ -203,6 +204,12 @@ class SQLiteSpanExporter(SpanExporter):
                             """,
                             rationale_rows,
                         )
+
+                    for span in spans:
+                        try:
+                            record_span_metrics(span, db_path=self._conn)
+                        except Exception as exc:
+                            logger.debug("Error recording baseline metrics for span: %s", exc)
             return SpanExportResult.SUCCESS
         except sqlite3.Error as exc:
             logger.exception("SQLite error exporting spans: %s", exc)

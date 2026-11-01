@@ -27,6 +27,7 @@ from pydantic import BaseModel, Field
 from starlette.staticfiles import StaticFiles
 
 from agentloupe._version import __version__
+from agentloupe.analysis.baseline import record_span_metrics
 from agentloupe.capture.rationale import extract_decision_rationale
 from agentloupe.otel.semconv import (
     AGENTLOUPE_DECISION_CONFIDENCE,
@@ -296,6 +297,11 @@ def save_span_rows(
                     """,
                     rationale_rows,
                 )
+            for r in span_rows:
+                try:
+                    record_span_metrics(r, db_path=conn)
+                except Exception as exc:
+                    logger.debug("Failed to record baseline metrics for span row: %s", exc)
     finally:
         conn.close()
 

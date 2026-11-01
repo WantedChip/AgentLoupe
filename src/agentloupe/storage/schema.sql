@@ -74,3 +74,17 @@ CREATE TABLE IF NOT EXISTS decision_rationale (
 CREATE INDEX IF NOT EXISTS idx_decision_rationale_run_id ON decision_rationale(run_id);
 CREATE INDEX IF NOT EXISTS idx_decision_rationale_created_at ON decision_rationale(created_at);
 
+-- Phase v0.4.2 Foundation: Baseline Statistics Engine (Welford's Online Algorithm)
+CREATE TABLE IF NOT EXISTS node_baseline_stats (
+    node_id TEXT NOT NULL,
+    metric TEXT NOT NULL,
+    sample_count INTEGER NOT NULL DEFAULT 0,
+    running_mean REAL NOT NULL DEFAULT 0.0,
+    running_m2 REAL NOT NULL DEFAULT 0.0,
+    updated_at INTEGER NOT NULL,
+    PRIMARY KEY (node_id, metric)
+);
+
+CREATE INDEX IF NOT EXISTS idx_node_baseline_stats_updated_at ON node_baseline_stats(updated_at);
+
+
