@@ -1,6 +1,6 @@
 import React from 'react';
 import { ConnectionStatusType } from '../types/span';
-import { Activity, AlertCircle, CheckCircle2, RefreshCw, Trash2 } from 'lucide-react';
+import { Activity, AlertCircle, CheckCircle2, RefreshCw, Trash2, GitFork, GitCompare } from 'lucide-react';
 
 interface ConnectionStatusProps {
   status: ConnectionStatusType;
@@ -9,6 +9,8 @@ interface ConnectionStatusProps {
   runId: string | null;
   serverVersion: string | null;
   isReplayed?: boolean;
+  forkedFromRunId?: string | null;
+  onCompareWithParent?: (parentRunId: string, currentRunId: string) => void;
   onClear?: () => void;
 }
 
@@ -19,6 +21,8 @@ export const ConnectionStatus: React.FC<ConnectionStatusProps> = ({
   runId,
   serverVersion,
   isReplayed = false,
+  forkedFromRunId,
+  onCompareWithParent,
   onClear,
 }) => {
   const getStatusBadge = () => {
@@ -79,6 +83,25 @@ export const ConnectionStatus: React.FC<ConnectionStatusProps> = ({
             <span className="badge-replay" title="Replayed run from recording">
               REPLAY
             </span>
+          )}
+        </div>
+      )}
+
+      {forkedFromRunId && (
+        <div className="status-stat-pill fork-pill" title={`Forked from parent run: ${forkedFromRunId}`}>
+          <GitFork size={12} className="text-amber-400" />
+          <span className="stat-label">Forked:</span>
+          <span className="stat-value mono">{forkedFromRunId.substring(0, 8)}</span>
+          {onCompareWithParent && runId && (
+            <button
+              type="button"
+              className="fork-compare-btn"
+              onClick={() => onCompareWithParent(forkedFromRunId, runId)}
+              title={`Compare ${runId} with parent ${forkedFromRunId} in Run Diff`}
+            >
+              <GitCompare size={11} />
+              <span>Compare</span>
+            </button>
           )}
         </div>
       )}

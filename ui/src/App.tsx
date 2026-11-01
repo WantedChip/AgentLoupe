@@ -1,7 +1,8 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { useSpanStream } from './hooks/useSpanStream';
 import { useSelectionStore } from './state/selectionStore';
 import { useReplayStore, getVisibleSpans, isReplayedRun } from './state/replayStore';
+import { useBreakpointStore, extractForkLineage } from './state/breakpointStore';
 import { ConnectionStatus } from './components/ConnectionStatus';
 import { UsageCounter } from './components/usage/UsageCounter';
 import { ExportRunButton } from './components/export/ExportRunButton';
@@ -11,6 +12,8 @@ import { TimelineView } from './components/timeline/TimelineView';
 import { GraphView } from './components/graph/GraphView';
 import { RunDiffView } from './components/diff/RunDiffView';
 import { StateInspector } from './components/inspector/StateInspector';
+import { ForkModal } from './components/fork/ForkModal';
+import { Span } from './types/span';
 import { Radio, Search, Layers, Clock, Table, Network, PanelRight, GitCompare } from 'lucide-react';
 
 export const App: React.FC = () => {
@@ -20,6 +23,12 @@ export const App: React.FC = () => {
   const cursorIndex = useReplayStore((state) => state.cursorIndex);
   const visibleSpans = getVisibleSpans(spans, cursorIndex);
   const isReplayed = isReplayedRun(spans, runId);
+  const forkedFromRunId = extractForkLineage(spans);
+
+  const fetchBreakpoints = useBreakpointStore((state) => state.fetchBreakpoints);
+  useEffect(() => {
+    fetchBreakpoints();
+  }, [fetchBreakpoints]);
 
   const {
     selectedSpanId,
@@ -32,6 +41,52 @@ export const App: React.FC = () => {
   } = useSelectionStore();
 
   const [activeTab, setActiveTab] = useState<'timeline' | 'graph' | 'table' | 'diff'>('timeline');
+  const [diffRunA, setDiffRunA] = useState<string | null>(null);
+  const [diffRunB, setDiffRunB] = useState<string | null>(null);
+
+  const [isForkModalOpen, setIsForkModalOpen] = useState<boolean>(false);
+  const [forkTarget, setForkTarget] = useState<{
+    runId: string;
+    checkpointId: string;
+    nodeName?: string;
+    initialState?: Record<string, any>;
+  } | null>(null);
+
+  const handleCompareWithParent = (parentRunId: string, currentRunId: string) => {
+    setDiffRunA(parentRunId);
+    setDiffRunB(currentRunId);
+    setActiveTab('diff');
+  };
+
+  const handleOpenFork = (span: Span) => {
+    const chkId =
+      (span.attributes?.['agentloupe.checkpoint_id'] as string) ||
+      (span.attributes?.['agentloupe.step'] !== undefined
+        ? `step_${span.attributes['agentloupe.step']}`
+        : span.span_id);
+
+    const node =
+      (span.attributes?.['agentloupe.node.name'] as string) ||
+      (span.attributes?.['gen_ai.operation.name'] === 'node' ? span.name : span.name);
+
+    let st: Record<string, any> = {};
+    if (span.attributes?.['agentloupe.output']) {
+      const out = span.attributes['agentloupe.output'];
+      try {
+        st = typeof out === 'string' ? JSON.parse(out) : out;
+      } catch {
+        st = { value: out };
+      }
+    }
+
+    setForkTarget({
+      runId: span.run_id || runId || '',
+      checkpointId: chkId,
+      nodeName: node,
+      initialState: st,
+    });
+    setIsForkModalOpen(true);
+  };
 
   const formatDuration = (startNano: number, endNano: number | null): string => {
     if (!endNano) return 'running...';
@@ -85,6 +140,8 @@ export const App: React.FC = () => {
             runId={runId}
             serverVersion={serverVersion}
             isReplayed={isReplayed}
+            forkedFromRunId={forkedFromRunId}
+            onCompareWithParent={handleCompareWithParent}
             onClear={clearSpans}
           />
         </div>
@@ -186,6 +243,8 @@ export const App: React.FC = () => {
             <RunDiffView
               spans={spans}
               activeRunId={runId || (spans.length > 0 ? spans[0].run_id : null)}
+              initialRunA={diffRunA}
+              initialRunB={diffRunB}
             />
           ) : (
             /* Fallback / Detailed Raw Table View */
@@ -285,10 +344,23 @@ export const App: React.FC = () => {
               selectedNodeId={selectedNodeId}
               isOpen={isInspectorOpen}
               onClose={() => setInspectorOpen(false)}
+              onFork={handleOpenFork}
             />
           </aside>
         )}
       </div>
+
+      {/* Interactive Fork Dialog / Modal */}
+      {forkTarget && (
+        <ForkModal
+          isOpen={isForkModalOpen}
+          onClose={() => setIsForkModalOpen(false)}
+          runId={forkTarget.runId}
+          checkpointId={forkTarget.checkpointId}
+          nodeName={forkTarget.nodeName}
+          initialState={forkTarget.initialState}
+        />
+      )}
     </div>
   );
 };

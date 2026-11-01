@@ -31,10 +31,30 @@ from agentloupe.otel.provider import (
     tracer,
 )
 from agentloupe.otel.sqlite_exporter import SQLiteSpanExporter
+from agentloupe.replay.breakpoints import (
+    ActiveSession,
+    check_breakpoint,
+    clear_breakpoints,
+    clear_sessions,
+    get_breakpoints,
+    get_session,
+    is_breakpoint,
+    list_sessions,
+    remove_breakpoint,
+    remove_session,
+    register_session,
+    resume_session,
+    set_breakpoint,
+    sync_breakpoints_to_graph,
+)
 from agentloupe.replay.export import (
     build_run_bundle,
     export_run,
     load_run_bundle,
+)
+from agentloupe.replay.fork import (
+    ForkResult,
+    fork_run,
 )
 from agentloupe.replay.loader import (
     import_run_bundle,
@@ -63,6 +83,7 @@ from agentloupe.storage.db import (
 )
 
 __all__ = [
+    "ActiveSession",
     "AgentLoupeCallbackHandler",
     "AgentLoupeCheckpointer",
     "AlignedStep",
@@ -71,6 +92,7 @@ __all__ = [
     "ConnectionManager",
     "DiffSummary",
     "DivergingEdge",
+    "ForkResult",
     "LazyServerSpanExporter",
     "PYDANTIC_AI_DIVERGENCE_MAP",
     "RunBundle",
@@ -85,18 +107,24 @@ __all__ = [
     "__version__",
     "app",
     "build_run_bundle",
+    "check_breakpoint",
+    "clear_breakpoints",
+    "clear_sessions",
     "clear_thread_run_mappings",
     "create_app",
     "create_tracer_provider",
     "diff_runs",
     "ensure_server_running",
     "export_run",
+    "fork_run",
+    "get_breakpoints",
     "get_checkpoint",
     "get_checkpoints",
     "get_checkpoints_for_thread",
     "get_connection",
     "get_db_path",
     "get_run_id_for_thread",
+    "get_session",
     "get_thread_id_for_run",
     "get_tracer",
     "import_run_bundle",
@@ -105,9 +133,17 @@ __all__ = [
     "insert_checkpoint",
     "instrument",
     "instrument_pydantic_ai",
+    "is_breakpoint",
+    "list_sessions",
     "load_run_bundle",
     "parse_bundle",
+    "register_session",
     "register_thread_run",
+    "remove_breakpoint",
+    "remove_session",
+    "resume_session",
+    "set_breakpoint",
     "stop_server",
+    "sync_breakpoints_to_graph",
     "tracer",
 ]

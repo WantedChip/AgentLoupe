@@ -1,7 +1,8 @@
 import React from 'react';
 import { TimelineRowItem, formatDuration } from './useTimelineLayout';
 import { SpanBadge, getSpanCategory } from './SpanBadge';
-import { ChevronDown, ChevronRight, AlertCircle, Layers, HelpCircle, Activity } from 'lucide-react';
+import { ChevronDown, ChevronRight, AlertCircle, Layers, HelpCircle, Activity, CircleDot } from 'lucide-react';
+import { useBreakpointStore, hasBreakpoint } from '../../state/breakpointStore';
 
 interface TimelineRowProps {
   item: TimelineRowItem;
@@ -21,6 +22,22 @@ export const TimelineRow: React.FC<TimelineRowProps> = ({
   const isError = span.status?.toUpperCase() === 'ERROR';
   const model = span.attributes?.['gen_ai.request.model'];
   const eventCount = span.events?.length || 0;
+
+  const breakpoints = useBreakpointStore((state) => state.breakpoints);
+  const toggleBreakpoint = useBreakpointStore((state) => state.toggleBreakpoint);
+
+  const nodeName =
+    (span.attributes?.['agentloupe.node.name'] as string) ||
+    (span.attributes?.['gen_ai.operation.name'] === 'node' ? span.name : null);
+
+  const isBp = hasBreakpoint(breakpoints, nodeName);
+
+  const handleBreakpointClick = (e: React.MouseEvent) => {
+    e.stopPropagation();
+    if (nodeName) {
+      toggleBreakpoint(nodeName);
+    }
+  };
 
   const handleRowClick = () => {
     onSelect?.(span.span_id);
@@ -75,6 +92,19 @@ export const TimelineRow: React.FC<TimelineRowProps> = ({
 
           {/* Span Semantic Badge */}
           <SpanBadge span={span} />
+
+          {/* Breakpoint toggle button for nodes */}
+          {nodeName && (
+            <button
+              type="button"
+              className={`timeline-bp-toggle ${isBp ? 'bp-active' : ''}`}
+              onClick={handleBreakpointClick}
+              title={isBp ? `Remove breakpoint before '${nodeName}'` : `Set breakpoint before '${nodeName}'`}
+              aria-label={isBp ? `Remove breakpoint before '${nodeName}'` : `Set breakpoint before '${nodeName}'`}
+            >
+              <CircleDot size={12} />
+            </button>
+          )}
 
           {/* Span Name */}
           <span className="timeline-span-name" title={span.name}>

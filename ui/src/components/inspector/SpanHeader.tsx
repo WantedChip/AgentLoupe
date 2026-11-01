@@ -11,12 +11,16 @@ import {
   Clock,
   Layers,
   Hash,
+  CircleDot,
+  GitFork,
 } from 'lucide-react';
+import { useBreakpointStore, hasBreakpoint } from '../../state/breakpointStore';
 
 export interface SpanHeaderProps {
   span: Span;
   onClose?: () => void;
   onCopyRawJson?: () => void;
+  onFork?: (span: Span) => void;
 }
 
 /**
@@ -44,9 +48,22 @@ export const SpanHeader: React.FC<SpanHeaderProps> = ({
   span,
   onClose,
   onCopyRawJson,
+  onFork,
 }) => {
   const [copied, setCopied] = useState(false);
   const [copiedId, setCopiedId] = useState<'span' | 'trace' | null>(null);
+
+  const nodeName =
+    (span.attributes?.['agentloupe.node.name'] as string) ||
+    (span.attributes?.['gen_ai.operation.name'] === 'node' ? span.name : null);
+
+  const checkpointId =
+    (span.attributes?.['agentloupe.checkpoint_id'] as string) ||
+    (span.attributes?.['agentloupe.step'] !== undefined ? `step_${span.attributes['agentloupe.step']}` : null);
+
+  const breakpoints = useBreakpointStore((state) => state.breakpoints);
+  const toggleBreakpoint = useBreakpointStore((state) => state.toggleBreakpoint);
+  const isBp = hasBreakpoint(breakpoints, nodeName);
 
   const isInFlight = !span.end_time;
   const isError = span.status?.toUpperCase() === 'ERROR';
@@ -97,6 +114,34 @@ export const SpanHeader: React.FC<SpanHeaderProps> = ({
         </div>
 
         <div className="inspector-header-actions">
+          {/* Breakpoint toggle button for nodes */}
+          {nodeName && (
+            <button
+              type="button"
+              className={`inspector-header-action-btn bp-btn ${isBp ? 'bp-active' : ''}`}
+              onClick={() => toggleBreakpoint(nodeName)}
+              title={isBp ? `Remove breakpoint before '${nodeName}'` : `Set breakpoint before '${nodeName}'`}
+              aria-label={isBp ? `Remove breakpoint before '${nodeName}'` : `Set breakpoint before '${nodeName}'`}
+            >
+              <CircleDot size={13} />
+              <span>{isBp ? 'Breakpoint Set' : 'Breakpoint'}</span>
+            </button>
+          )}
+
+          {/* Fork button */}
+          {(checkpointId || nodeName) && onFork && (
+            <button
+              type="button"
+              className="inspector-header-action-btn fork-btn"
+              onClick={() => onFork(span)}
+              title="Fork a new run from this checkpoint"
+              aria-label="Fork Run from Checkpoint"
+            >
+              <GitFork size={13} />
+              <span>Fork</span>
+            </button>
+          )}
+
           {/* One-click Copy Raw JSON Button */}
           <button
             type="button"

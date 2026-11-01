@@ -19,22 +19,40 @@ import {
 interface RunDiffViewProps {
   spans: Span[];
   activeRunId?: string | null;
+  initialRunA?: string | null;
+  initialRunB?: string | null;
 }
 
-export const RunDiffView: React.FC<RunDiffViewProps> = ({ spans, activeRunId }) => {
+export const RunDiffView: React.FC<RunDiffViewProps> = ({
+  spans,
+  activeRunId,
+  initialRunA,
+  initialRunB,
+}) => {
   const availableRuns = useMemo(() => getAvailableRunIds(spans), [spans]);
 
   // Default run A and B from available runs if possible
   const [runA, setRunA] = useState<string>(() => {
+    if (initialRunA) return initialRunA;
     if (availableRuns.length >= 2) return availableRuns[1];
     if (availableRuns.length === 1) return availableRuns[0];
     return activeRunId || '';
   });
 
   const [runB, setRunB] = useState<string>(() => {
+    if (initialRunB) return initialRunB;
     if (availableRuns.length >= 2) return availableRuns[0];
     return activeRunId || '';
   });
+
+  // Update runA and runB when initialRunA or initialRunB change
+  useEffect(() => {
+    if (initialRunA) setRunA(initialRunA);
+  }, [initialRunA]);
+
+  useEffect(() => {
+    if (initialRunB) setRunB(initialRunB);
+  }, [initialRunB]);
 
   // Automatically update selected runs if spans change and runA/B are unset
   useEffect(() => {

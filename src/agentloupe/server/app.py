@@ -23,6 +23,7 @@ from opentelemetry.proto.collector.trace.v1.trace_service_pb2 import (
 )
 from opentelemetry.proto.common.v1.common_pb2 import AnyValue
 from opentelemetry.proto.trace.v1.trace_pb2 import Span, Status
+from pydantic import BaseModel, Field
 from starlette.staticfiles import StaticFiles
 
 from agentloupe._version import __version__
@@ -243,6 +244,23 @@ def save_span_rows(
                 )
     finally:
         conn.close()
+
+
+class ForkRunPayload(BaseModel):
+    checkpoint_id: str
+    modified_state: dict[str, Any] | None = None
+    new_run_id: str | None = None
+
+
+class BreakpointPayload(BaseModel):
+    node_name: str | None = None
+    action: str | None = "set"
+    enabled: bool | None = None
+
+
+class ResumeRunPayload(BaseModel):
+    resume_value: Any | None = None
+    modified_state: dict[str, Any] | None = None
 
 
 class ServerState:
@@ -877,6 +895,137 @@ def create_app(
             raise HTTPException(
                 status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
                 detail=f"Error computing diff: {exc}",
+            )
+
+    @app.post("/api/runs/{run_id}/fork")
+    async def fork_run_endpoint(
+        run_id: str,
+        payload: ForkRunPayload,
+    ) -> Any:
+        """Fork a new run from a specific checkpoint in an existing run."""
+        from agentloupe.replay.export import build_run_bundle
+        from agentloupe.replay.fork import fork_run
+        from agentloupe.server.ws import make_span_event
+
+        state.record_activity()
+        if not payload.checkpoint_id:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="checkpoint_id is required to fork a run",
+            )
+
+        try:
+            fork_res = fork_run(
+                parent_run_id=run_id,
+                checkpoint_id=payload.checkpoint_id,
+                modified_state=payload.modified_state,
+                new_run_id=payload.new_run_id,
+                db_path=state.db_path,
+            )
+        except ValueError as exc:
+            err_msg = str(exc)
+            if "not found" in err_msg.lower():
+                raise HTTPException(
+                    status_code=status.HTTP_404_NOT_FOUND,
+                    detail=err_msg,
+                )
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail=err_msg,
+            )
+        except Exception as exc:
+            logger.exception("Failed to fork run '%s': %s", run_id, exc)
+            raise HTTPException(
+                status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+                detail=f"Error forking run: {exc}",
+            )
+
+        # Broadcast newly copied spans to connected UI clients
+        try:
+            forked_bundle = build_run_bundle(fork_res.new_run_id, db_path=state.db_path)
+            if forked_bundle.spans:
+                span_dicts = [s.model_dump() for s in forked_bundle.spans]
+                await state.manager.broadcast(make_span_event(span_dicts))
+        except Exception as exc:
+            logger.debug("Failed to broadcast forked spans over WebSocket: %s", exc)
+
+        return fork_res
+
+    @app.get("/api/breakpoints")
+    async def get_breakpoints_endpoint() -> dict[str, Any]:
+        """Retrieve list of currently active breakpoint node names."""
+        from agentloupe.replay.breakpoints import get_breakpoints
+
+        state.record_activity()
+        bps = sorted(list(get_breakpoints()))
+        return {"breakpoints": bps}
+
+    @app.post("/api/breakpoints")
+    async def set_breakpoint_endpoint(
+        payload: BreakpointPayload,
+    ) -> dict[str, Any]:
+        """Set, remove, or clear breakpoint node names."""
+        from agentloupe.replay.breakpoints import (
+            clear_breakpoints,
+            get_breakpoints,
+            remove_breakpoint,
+            set_breakpoint,
+        )
+
+        state.record_activity()
+        action = (payload.action or "set").lower()
+
+        if action == "clear":
+            clear_breakpoints()
+            return {"breakpoints": []}
+
+        if not payload.node_name:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="node_name is required for breakpoint operations",
+            )
+
+        node_name = payload.node_name.strip()
+        if action == "remove" or payload.enabled is False:
+            remove_breakpoint(node_name)
+        else:
+            set_breakpoint(node_name)
+
+        return {"breakpoints": sorted(list(get_breakpoints()))}
+
+    @app.post("/api/runs/{run_id}/resume")
+    async def resume_run_endpoint(
+        run_id: str,
+        payload: ResumeRunPayload | None = None,
+    ) -> dict[str, Any]:
+        """Resume a paused live LangGraph pipeline execution."""
+        from agentloupe.replay.breakpoints import resume_session
+
+        state.record_activity()
+        resume_val = payload.resume_value if payload else None
+        mod_state = payload.modified_state if payload else None
+
+        try:
+            result = resume_session(
+                run_id=run_id,
+                resume_value=resume_val,
+                modified_state=mod_state,
+            )
+            return {
+                "status": "resumed",
+                "run_id": run_id,
+                "result": result,
+            }
+        except ValueError as exc:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail=str(exc),
+            )
+        except Exception as exc:
+            logger.exception("Failed to resume run '%s': %s", run_id, exc)
+            raise HTTPException(
+                status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+                detail=f"Error resuming run: {exc}",
             )
 
     # Mount frontend static distribution if built

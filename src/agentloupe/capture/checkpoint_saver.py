@@ -182,6 +182,9 @@ class AgentLoupeCheckpointer(
         metadata: CheckpointMetadata,
         new_versions: ChannelVersions,
     ) -> RunnableConfig:
+        if "configurable" in config and isinstance(config["configurable"], dict):
+            if "checkpoint_ns" not in config["configurable"]:
+                config["configurable"]["checkpoint_ns"] = ""
         updated_config = self.delegate.put(config, checkpoint, metadata, new_versions)
         self._record_checkpoint(config, checkpoint, metadata, updated_config)
         return updated_config
@@ -219,6 +222,9 @@ class AgentLoupeCheckpointer(
         metadata: CheckpointMetadata,
         new_versions: ChannelVersions,
     ) -> RunnableConfig:
+        if "configurable" in config and isinstance(config["configurable"], dict):
+            if "checkpoint_ns" not in config["configurable"]:
+                config["configurable"]["checkpoint_ns"] = ""
         updated_config = await self.delegate.aput(config, checkpoint, metadata, new_versions)
         self._record_checkpoint(config, checkpoint, metadata, updated_config)
         return updated_config
@@ -243,15 +249,51 @@ class AgentLoupeCheckpointer(
         elif hasattr(self.delegate, "delete_for_runs"):
             self.delegate.delete_for_runs(thread_id, run_ids)
 
-    def copy_thread(self, source_thread_id: str, target_thread_id: str) -> None:
-        if hasattr(self.delegate, "copy_thread"):
-            self.delegate.copy_thread(source_thread_id, target_thread_id)
+    def copy_thread(
+        self,
+        source_thread_id: str,
+        target_thread_id: str,
+        checkpoint_id: str | None = None,
+    ) -> None:
+        import copy as _pycopy
 
-    async def acopy_thread(self, source_thread_id: str, target_thread_id: str) -> None:
-        if hasattr(self.delegate, "acopy_thread"):
-            await self.delegate.acopy_thread(source_thread_id, target_thread_id)
-        elif hasattr(self.delegate, "copy_thread"):
-            self.delegate.copy_thread(source_thread_id, target_thread_id)
+        # 1. Handle in-memory storage (e.g. MemorySaver)
+        if hasattr(self.delegate, "storage") and hasattr(self.delegate, "blobs"):
+            storage = getattr(self.delegate, "storage", {})
+            if source_thread_id in storage:
+                storage[target_thread_id] = _pycopy.deepcopy(storage[source_thread_id])
+                if checkpoint_id is not None:
+                    for ns, ns_checkpoints in storage[target_thread_id].items():
+                        if checkpoint_id in ns_checkpoints:
+                            keys = list(ns_checkpoints.keys())
+                            idx = keys.index(checkpoint_id)
+                            for k in keys[idx + 1 :]:
+                                ns_checkpoints.pop(k, None)
+            blobs = getattr(self.delegate, "blobs", {})
+            for (tid, ns, ch, ver), val in list(blobs.items()):
+                if tid == source_thread_id:
+                    blobs[(target_thread_id, ns, ch, ver)] = val
+            writes = getattr(self.delegate, "writes", {})
+            for (tid, ns, cid), val in list(writes.items()):
+                if tid == source_thread_id:
+                    writes[(target_thread_id, ns, cid)] = _pycopy.deepcopy(val)
+            return
+
+        # 2. Try delegate's native copy_thread
+        if hasattr(self.delegate, "copy_thread"):
+            try:
+                self.delegate.copy_thread(source_thread_id, target_thread_id)
+                return
+            except NotImplementedError:
+                pass
+
+    async def acopy_thread(
+        self,
+        source_thread_id: str,
+        target_thread_id: str,
+        checkpoint_id: str | None = None,
+    ) -> None:
+        self.copy_thread(source_thread_id, target_thread_id, checkpoint_id)
 
     def prune(self, thread_id: str, *, strategy: str = "keep_latest", limit: int = 1) -> None:
         if hasattr(self.delegate, "prune"):

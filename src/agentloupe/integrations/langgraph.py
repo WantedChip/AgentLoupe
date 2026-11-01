@@ -305,9 +305,21 @@ class AgentLoupeCallbackHandler(BaseCallbackHandler):
                 if parent_key is not None:
                     self._parent_map[run_key] = parent_key
 
+                # Check explicit run_id from config
+                explicit_run_id = None
+                cfg = kwargs.get("config")
+                if isinstance(cfg, dict):
+                    if cfg.get("run_id"):
+                        explicit_run_id = str(cfg["run_id"])
+                    elif isinstance(cfg.get("configurable"), dict) and cfg["configurable"].get("run_id"):
+                        explicit_run_id = str(cfg["configurable"]["run_id"])
+
                 parent_ctx, root_run_id = self._resolve_parent_context(parent_key)
                 if root_run_id is None:
-                    root_run_id = parent_key or run_key
+                    if explicit_run_id:
+                        root_run_id = explicit_run_id
+                    else:
+                        root_run_id = parent_key or run_key
 
                 if thread_id is not None:
                     thread_id_str = str(thread_id)
@@ -1024,6 +1036,7 @@ def instrument(
         The instrumented graph.
     """
     from agentloupe.capture.checkpoint_saver import AgentLoupeCheckpointer
+    from agentloupe.replay.breakpoints import sync_breakpoints_to_graph
 
     if handler is None:
         handler = AgentLoupeCallbackHandler(
@@ -1031,6 +1044,9 @@ def instrument(
             tracer_provider=tracer_provider,
             capture_payloads=capture_payloads,
         )
+
+    # Synchronize any registered breakpoints to graph
+    sync_breakpoints_to_graph(graph)
 
     # Checkpointer wiring
     if checkpointer is not None and checkpointer is not False:
