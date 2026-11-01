@@ -1,0 +1,579 @@
+"""FastAPI application for AgentLoupe local OTLP/HTTP ingestion and health."""
+
+from __future__ import annotations
+
+import asyncio
+import base64
+from contextlib import asynccontextmanager
+import gzip
+import json
+import logging
+import os
+from pathlib import Path
+import sqlite3
+import sys
+import time
+from typing import Any, AsyncGenerator
+
+from fastapi import FastAPI, HTTPException, Request, Response, status
+from google.protobuf import json_format
+from opentelemetry.proto.collector.trace.v1.trace_service_pb2 import (
+    ExportTraceServiceRequest,
+    ExportTraceServiceResponse,
+)
+from opentelemetry.proto.common.v1.common_pb2 import AnyValue
+from opentelemetry.proto.trace.v1.trace_pb2 import Span, Status
+
+from agentloupe._version import __version__
+from agentloupe.storage.db import get_connection, get_db_path, init_db
+
+logger = logging.getLogger(__name__)
+
+DEFAULT_IDLE_TIMEOUT = 1800.0  # 30 minutes in seconds
+MAX_PAYLOAD_SIZE = 64 * 1024  # 64 KB truncation guard per field
+ENV_IDLE_TIMEOUT = "AGENTLOUPE_SERVER_IDLE_TIMEOUT"
+ENV_CAPTURE_PAYLOADS = "AGENTLOUPE_CAPTURE_PAYLOADS"
+
+KIND_MAP: dict[int, str] = {
+    0: "UNSPECIFIED",
+    1: "INTERNAL",
+    2: "SERVER",
+    3: "CLIENT",
+    4: "PRODUCER",
+    5: "CONSUMER",
+}
+
+STATUS_MAP: dict[int, str] = {
+    0: "UNSET",
+    1: "OK",
+    2: "ERROR",
+}
+
+
+def _json_default(obj: Any) -> Any:
+    """Safe fallback serializer for JSON blobs."""
+    if hasattr(obj, "value"):
+        return obj.value
+    if hasattr(obj, "to_dict"):
+        return obj.to_dict()
+    if isinstance(obj, (set, frozenset, tuple)):
+        return list(obj)
+    if isinstance(obj, (bytes, bytearray)):
+        return obj.decode("utf-8", errors="replace")
+    return str(obj)
+
+
+def truncate_payload(val: Any, max_len: int = MAX_PAYLOAD_SIZE) -> Any:
+    """Apply 64 KB truncation guard to string values."""
+    if isinstance(val, str):
+        if len(val) > max_len:
+            return val[:max_len] + "... [TRUNCATED]"
+        return val
+    if isinstance(val, dict):
+        return {k: truncate_payload(v, max_len) for k, v in val.items()}
+    if isinstance(val, list):
+        return [truncate_payload(x, max_len) for x in val]
+    return val
+
+
+def parse_proto_any_value(val: AnyValue) -> Any:
+    """Convert an OpenTelemetry AnyValue protobuf message to a Python value."""
+    field = val.WhichOneof("value")
+    if field is None:
+        return None
+    if field == "string_value":
+        return truncate_payload(val.string_value)
+    if field == "bool_value":
+        return val.bool_value
+    if field == "int_value":
+        return val.int_value
+    if field == "double_value":
+        return val.double_value
+    if field == "bytes_value":
+        return val.bytes_value.hex()
+    if field == "array_value":
+        return [parse_proto_any_value(item) for item in val.array_value.values]
+    if field == "kvlist_value":
+        return {item.key: parse_proto_any_value(item.value) for item in val.kvlist_value.values}
+    return str(getattr(val, field))
+
+
+def parse_otlp_json_value(val: Any) -> Any:
+    """Extract a native Python value from standard OTLP JSON value objects or primitives."""
+    if isinstance(val, dict):
+        for k in ("stringValue", "string_value"):
+            if k in val:
+                return truncate_payload(val[k])
+        for k in ("intValue", "int_value"):
+            if k in val:
+                try:
+                    return int(val[k])
+                except (ValueError, TypeError):
+                    return val[k]
+        for k in ("doubleValue", "double_value"):
+            if k in val:
+                return float(val[k])
+        for k in ("boolValue", "bool_value"):
+            if k in val:
+                return bool(val[k])
+        for k in ("bytesValue", "bytes_value"):
+            if k in val:
+                return str(val[k])
+        for k in ("arrayValue", "array_value"):
+            if k in val:
+                return [parse_otlp_json_value(x) for x in val[k].get("values", [])]
+        for k in ("kvlistValue", "kvlist_value"):
+            if k in val:
+                return {
+                    item.get("key", ""): parse_otlp_json_value(item.get("value"))
+                    for item in val[k].get("values", [])
+                }
+        return {k: parse_otlp_json_value(v) for k, v in val.items()}
+    if isinstance(val, list):
+        return [parse_otlp_json_value(x) for x in val]
+    if isinstance(val, str):
+        return truncate_payload(val)
+    return val
+
+
+def parse_otlp_json_attributes(attrs: Any) -> dict[str, Any]:
+    """Parse OTLP attributes list of KeyValue dicts or direct dictionary."""
+    if not attrs:
+        return {}
+    if isinstance(attrs, dict):
+        return {k: parse_otlp_json_value(v) for k, v in attrs.items()}
+    if isinstance(attrs, list):
+        res: dict[str, Any] = {}
+        for item in attrs:
+            if isinstance(item, dict) and "key" in item:
+                res[item["key"]] = parse_otlp_json_value(item.get("value"))
+        return res
+    return {}
+
+
+def normalize_id(val: str | bytes | None, expected_bytes: int) -> str | None:
+    """Normalize trace_id (16 bytes) and span_id (8 bytes) to lowercase hex strings."""
+    if not val:
+        return None
+    if isinstance(val, bytes):
+        return val.hex().lower()
+    if isinstance(val, str):
+        val = val.strip()
+        expected_hex_len = expected_bytes * 2
+        if len(val) == expected_hex_len:
+            try:
+                int(val, 16)
+                return val.lower()
+            except ValueError:
+                pass
+        # Try base64 decoding (standard protobuf JSON mapping)
+        try:
+            decoded = base64.b64decode(val)
+            if len(decoded) == expected_bytes:
+                return decoded.hex().lower()
+        except Exception:
+            pass
+        return val.lower()
+    return str(val).lower()
+
+
+def parse_kind(val: Any) -> str:
+    """Normalize span kind to uppercase string (e.g. INTERNAL, SERVER, etc.)."""
+    if isinstance(val, int):
+        return KIND_MAP.get(val, "INTERNAL")
+    if isinstance(val, str):
+        cleaned = val.upper().replace("SPAN_KIND_", "").replace("SPANKIND.", "").strip()
+        return cleaned if cleaned else "INTERNAL"
+    return "INTERNAL"
+
+
+def parse_status(status_obj: Any) -> tuple[str, str | None]:
+    """Normalize status object to (status_code_str, status_message)."""
+    if not isinstance(status_obj, dict):
+        return "UNSET", None
+    code_raw = status_obj.get("code") or status_obj.get("status_code", 0)
+    msg = status_obj.get("message") or status_obj.get("description")
+    if isinstance(code_raw, int):
+        status_str = STATUS_MAP.get(code_raw, "UNSET")
+    elif isinstance(code_raw, str):
+        status_str = code_raw.upper().replace("STATUS_CODE_", "").strip()
+    else:
+        status_str = "UNSET"
+    return status_str or "UNSET", msg or None
+
+
+def save_span_rows(
+    db_path: str | Path | None,
+    span_rows: list[tuple[Any, ...]],
+    event_rows: list[tuple[Any, ...]],
+) -> None:
+    """Persist span and event rows into SQLite with WAL mode."""
+    if not span_rows:
+        return
+
+    conn = get_connection(db_path, check_same_thread=False)
+    try:
+        with conn:
+            conn.executemany(
+                """
+                INSERT OR REPLACE INTO spans (
+                    trace_id, span_id, parent_span_id, name, kind,
+                    start_time, end_time, status, status_message,
+                    resource_json, attributes_json
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                """,
+                span_rows,
+            )
+            if event_rows:
+                conn.executemany(
+                    """
+                    INSERT INTO span_events (
+                        span_id, name, timestamp, attributes_json
+                    ) VALUES (?, ?, ?, ?)
+                    """,
+                    event_rows,
+                )
+    finally:
+        conn.close()
+
+
+class ServerState:
+    """State tracking for AgentLoupe local server."""
+
+    def __init__(
+        self,
+        db_path: str | Path | None = None,
+        idle_timeout: float | None = None,
+        lock_file: Path | None = None,
+    ) -> None:
+        self.db_path = get_db_path(db_path)
+        if idle_timeout is not None:
+            self.idle_timeout = float(idle_timeout)
+        else:
+            env_timeout = os.environ.get(ENV_IDLE_TIMEOUT)
+            self.idle_timeout = float(env_timeout) if env_timeout is not None else DEFAULT_IDLE_TIMEOUT
+
+        self.start_time = time.time()
+        self.last_activity = time.time()
+        self.is_shutting_down = False
+        self.lock_file = lock_file or (Path(self.db_path).parent / "server.lock")
+        self._idle_task: asyncio.Task[None] | None = None
+
+    def record_activity(self) -> None:
+        """Update activity timestamp."""
+        self.last_activity = time.time()
+        self._update_lockfile_activity()
+
+    def _update_lockfile_activity(self) -> None:
+        """Optionally update last_activity timestamp in server.lock."""
+        try:
+            if self.lock_file and self.lock_file.exists():
+                text = self.lock_file.read_text(encoding="utf-8")
+                data = json.loads(text)
+                if data.get("pid") == os.getpid():
+                    data["last_activity"] = self.last_activity
+                    self.lock_file.write_text(json.dumps(data), encoding="utf-8")
+        except Exception:
+            pass
+
+
+def create_app(
+    db_path: str | Path | None = None,
+    idle_timeout: float | None = None,
+    lock_file: Path | None = None,
+) -> FastAPI:
+    """Application factory for AgentLoupe FastAPI server."""
+    state = ServerState(
+        db_path=db_path,
+        idle_timeout=idle_timeout,
+        lock_file=lock_file,
+    )
+
+    @asynccontextmanager
+    async def lifespan(app_instance: FastAPI) -> AsyncGenerator[None, None]:
+        # Initialize SQLite database schema
+        init_db(state.db_path)
+        logger.info(
+            "AgentLoupe server started (PID: %d, DB: %s, idle_timeout: %.1fs)",
+            os.getpid(),
+            state.db_path,
+            state.idle_timeout,
+        )
+
+        async def _idle_check_loop() -> None:
+            """Background watcher checking for inactivity timeout."""
+            while not state.is_shutting_down:
+                await asyncio.sleep(min(2.0, max(0.2, state.idle_timeout / 5 if state.idle_timeout > 0 else 2.0)))
+                if state.idle_timeout > 0:
+                    idle_sec = time.time() - state.last_activity
+                    if idle_sec >= state.idle_timeout:
+                        logger.info(
+                            "AgentLoupe server idle for %.1fs (>= timeout %.1fs). Auto-shutting down.",
+                            idle_sec,
+                            state.idle_timeout,
+                        )
+                        state.is_shutting_down = True
+                        if state.lock_file and state.lock_file.exists():
+                            try:
+                                text = state.lock_file.read_text(encoding="utf-8")
+                                data = json.loads(text)
+                                if data.get("pid") == os.getpid():
+                                    state.lock_file.unlink(missing_ok=True)
+                            except Exception:
+                                pass
+                        os._exit(0)
+
+        if state.idle_timeout > 0:
+            state._idle_task = asyncio.create_task(_idle_check_loop())
+
+        try:
+            yield
+        finally:
+            state.is_shutting_down = True
+            if state._idle_task:
+                state._idle_task.cancel()
+            if state.lock_file and state.lock_file.exists():
+                try:
+                    text = state.lock_file.read_text(encoding="utf-8")
+                    data = json.loads(text)
+                    if data.get("pid") == os.getpid():
+                        state.lock_file.unlink(missing_ok=True)
+                except Exception:
+                    pass
+
+    app = FastAPI(
+        title="AgentLoupe Local Server",
+        version=__version__,
+        lifespan=lifespan,
+    )
+    app.state.server_state = state
+
+    @app.get("/health")
+    async def health() -> dict[str, Any]:
+        """Health check endpoint returning 200 with version and server status."""
+        return {
+            "status": "ok",
+            "version": __version__,
+            "pid": os.getpid(),
+            "uptime_seconds": time.time() - state.start_time,
+            "idle_timeout": state.idle_timeout,
+            "last_activity": state.last_activity,
+            "db_path": str(state.db_path),
+        }
+
+    @app.post("/shutdown")
+    async def shutdown() -> dict[str, str]:
+        """Administrative endpoint to trigger server shutdown."""
+        state.is_shutting_down = True
+
+        async def _delayed_exit() -> None:
+            await asyncio.sleep(0.1)
+            if state.lock_file and state.lock_file.exists():
+                try:
+                    text = state.lock_file.read_text(encoding="utf-8")
+                    data = json.loads(text)
+                    if data.get("pid") == os.getpid():
+                        state.lock_file.unlink(missing_ok=True)
+                except Exception:
+                    pass
+            os._exit(0)
+
+        asyncio.create_task(_delayed_exit())
+        return {"status": "shutting_down"}
+
+    @app.post("/v1/traces")
+    async def ingest_traces(request: Request) -> Response:
+        """OTLP/HTTP trace ingestion endpoint supporting Protobuf and JSON."""
+        state.record_activity()
+
+        content_type = request.headers.get("content-type", "").lower()
+        content_encoding = request.headers.get("content-encoding", "").lower()
+
+        raw_body = await request.body()
+        if content_encoding == "gzip" or (len(raw_body) >= 2 and raw_body[:2] == b"\x1f\x8b"):
+            try:
+                raw_body = gzip.decompress(raw_body)
+            except Exception as exc:
+                raise HTTPException(
+                    status_code=status.HTTP_400_BAD_REQUEST,
+                    detail=f"Failed to decompress gzip body: {exc}",
+                )
+
+        span_rows: list[tuple[Any, ...]] = []
+        event_rows: list[tuple[Any, ...]] = []
+
+        # Determine payload type
+        is_proto = "application/x-protobuf" in content_type
+
+        if is_proto:
+            # Parse Protobuf binary
+            try:
+                proto_req = ExportTraceServiceRequest()
+                proto_req.ParseFromString(raw_body)
+            except Exception as exc:
+                raise HTTPException(
+                    status_code=status.HTTP_400_BAD_REQUEST,
+                    detail=f"Invalid protobuf ExportTraceServiceRequest: {exc}",
+                )
+
+            for rs in proto_req.resource_spans:
+                res_attrs = {
+                    kv.key: parse_proto_any_value(kv.value)
+                    for kv in rs.resource.attributes
+                }
+                res_json = json.dumps(res_attrs, ensure_ascii=False, default=_json_default)
+
+                for ss in rs.scope_spans:
+                    for sp in ss.spans:
+                        trace_id_str = normalize_id(sp.trace_id, 16) or ""
+                        span_id_str = normalize_id(sp.span_id, 8) or ""
+                        parent_id_str = normalize_id(sp.parent_span_id, 8) if sp.parent_span_id else None
+
+                        kind_str = (
+                            Span.SpanKind.Name(sp.kind).replace("SPAN_KIND_", "")
+                            if sp.kind
+                            else "INTERNAL"
+                        )
+
+                        status_str = (
+                            Status.StatusCode.Name(sp.status.code).replace("STATUS_CODE_", "")
+                            if sp.status and sp.status.code
+                            else "UNSET"
+                        )
+                        status_msg = sp.status.message if sp.status and sp.status.message else None
+
+                        attrs = {
+                            kv.key: parse_proto_any_value(kv.value)
+                            for kv in sp.attributes
+                        }
+                        attrs_json = json.dumps(attrs, ensure_ascii=False, default=_json_default)
+
+                        span_rows.append((
+                            trace_id_str,
+                            span_id_str,
+                            parent_id_str,
+                            sp.name,
+                            kind_str,
+                            sp.start_time_unix_nano,
+                            sp.end_time_unix_nano or None,
+                            status_str,
+                            status_msg,
+                            res_json,
+                            attrs_json,
+                        ))
+
+                        for ev in sp.events:
+                            ev_attrs = {
+                                kv.key: parse_proto_any_value(kv.value)
+                                for kv in ev.attributes
+                            }
+                            ev_attrs_json = json.dumps(ev_attrs, ensure_ascii=False, default=_json_default)
+                            event_rows.append((
+                                span_id_str,
+                                ev.name,
+                                ev.time_unix_nano,
+                                ev_attrs_json,
+                            ))
+
+        else:
+            # Parse JSON payload
+            try:
+                data = json.loads(raw_body.decode("utf-8")) if raw_body else {}
+            except Exception as exc:
+                # Fallback: maybe client sent protobuf without application/x-protobuf header
+                try:
+                    proto_req = ExportTraceServiceRequest()
+                    proto_req.ParseFromString(raw_body)
+                    is_proto = True
+                except Exception:
+                    raise HTTPException(
+                        status_code=status.HTTP_400_BAD_REQUEST,
+                        detail=f"Could not parse payload as JSON or Protobuf: {exc}",
+                    )
+
+            if not is_proto:
+                # Process OTLP JSON dictionary
+                resource_spans = data.get("resourceSpans") or data.get("resource_spans")
+                if resource_spans is None and "spans" in data:
+                    # Allow a flat spans array for permissive ingestion
+                    resource_spans = [{"scopeSpans": [{"spans": data["spans"]}]}]
+                elif resource_spans is None:
+                    resource_spans = []
+
+                for rs in resource_spans:
+                    res_raw = rs.get("resource", {})
+                    res_attrs = parse_otlp_json_attributes(res_raw.get("attributes", []))
+                    res_json = json.dumps(res_attrs, ensure_ascii=False, default=_json_default)
+
+                    scope_spans = rs.get("scopeSpans") or rs.get("scope_spans") or []
+                    for ss in scope_spans:
+                        spans_list = ss.get("spans", [])
+                        for sp in spans_list:
+                            trace_id_str = normalize_id(sp.get("traceId") or sp.get("trace_id"), 16) or ""
+                            span_id_str = normalize_id(sp.get("spanId") or sp.get("span_id"), 8) or ""
+                            parent_raw = sp.get("parentSpanId") or sp.get("parent_span_id")
+                            parent_id_str = normalize_id(parent_raw, 8) if parent_raw else None
+
+                            name = sp.get("name", "unnamed_span")
+                            kind_str = parse_kind(sp.get("kind", 1))
+
+                            start_nano = int(sp.get("startTimeUnixNano") or sp.get("start_time_unix_nano") or sp.get("start_time") or 0)
+                            end_nano_raw = sp.get("endTimeUnixNano") or sp.get("end_time_unix_nano") or sp.get("end_time")
+                            end_nano = int(end_nano_raw) if end_nano_raw else None
+
+                            status_str, status_msg = parse_status(sp.get("status", {}))
+
+                            attrs = parse_otlp_json_attributes(sp.get("attributes", []))
+                            attrs_json = json.dumps(attrs, ensure_ascii=False, default=_json_default)
+
+                            span_rows.append((
+                                trace_id_str,
+                                span_id_str,
+                                parent_id_str,
+                                name,
+                                kind_str,
+                                start_nano,
+                                end_nano,
+                                status_str,
+                                status_msg,
+                                res_json,
+                                attrs_json,
+                            ))
+
+                            for ev in sp.get("events", []):
+                                ev_name = ev.get("name", "")
+                                ev_ts = int(ev.get("timeUnixNano") or ev.get("time_unix_nano") or ev.get("timestamp") or 0)
+                                ev_attrs = parse_otlp_json_attributes(ev.get("attributes", []))
+                                ev_attrs_json = json.dumps(ev_attrs, ensure_ascii=False, default=_json_default)
+                                event_rows.append((
+                                    span_id_str,
+                                    ev_name,
+                                    ev_ts,
+                                    ev_attrs_json,
+                                ))
+
+        # Write to SQLite
+        try:
+            save_span_rows(state.db_path, span_rows, event_rows)
+        except Exception as exc:
+            logger.exception("Failed to write ingested spans to SQLite: %s", exc)
+            raise HTTPException(
+                status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+                detail=f"Database error writing spans: {exc}",
+            )
+
+        # Return standard OTLP response
+        if is_proto:
+            resp = ExportTraceServiceResponse()
+            return Response(content=resp.SerializeToString(), media_type="application/x-protobuf")
+        else:
+            return Response(
+                content=json.dumps({"partialSuccess": {}}),
+                media_type="application/json",
+            )
+
+    return app
+
+
+# Default module-level application instance for uvicorn
+app = create_app()
