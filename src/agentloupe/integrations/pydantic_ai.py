@@ -70,7 +70,13 @@ from typing import Any, Mapping
 from opentelemetry import trace
 from opentelemetry.sdk.trace import TracerProvider
 
+from agentloupe.capture.rationale import extract_decision_rationale
 from agentloupe.otel.provider import init_tracer_provider
+from agentloupe.otel.semconv import (
+    AGENTLOUPE_DECISION_CONFIDENCE,
+    AGENTLOUPE_DECISION_REASON,
+    AGENTLOUPE_DECISION_SELECTED_EDGE,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -136,6 +142,50 @@ PYDANTIC_AI_DIVERGENCE_MAP: Mapping[str, Mapping[str, Any]] = {
 _lock = threading.Lock()
 _is_globally_configured: bool = False
 _instrumented_agents: set[int] = set()
+_patched_pydantic_ai_rationale: bool = False
+
+
+def _ensure_pydantic_ai_rationale_hook() -> None:
+    """Ensure PydanticAI Instrumentation.wrap_run is hooked to extract decision rationale."""
+    global _patched_pydantic_ai_rationale
+    with _lock:
+        if _patched_pydantic_ai_rationale:
+            return
+        try:
+            import pydantic_ai.capabilities.instrumentation as inst
+
+            orig_wrap_run = inst.Instrumentation.wrap_run
+
+            async def patched_wrap_run(self: Any, ctx: Any, *, handler: Any) -> Any:
+                async def rationale_handler() -> Any:
+                    res = await handler()
+                    try:
+                        current_span = trace.get_current_span()
+                        if current_span.is_recording() and hasattr(res, "output"):
+                            rationale = extract_decision_rationale(res.output)
+                            if rationale.has_rationale:
+                                if rationale.reason is not None:
+                                    current_span.set_attribute(
+                                        AGENTLOUPE_DECISION_REASON, str(rationale.reason)
+                                    )
+                                if rationale.selected_edge is not None:
+                                    current_span.set_attribute(
+                                        AGENTLOUPE_DECISION_SELECTED_EDGE, str(rationale.selected_edge)
+                                    )
+                                if rationale.confidence is not None:
+                                    current_span.set_attribute(
+                                        AGENTLOUPE_DECISION_CONFIDENCE, float(rationale.confidence)
+                                    )
+                    except Exception as exc:
+                        logger.debug("Error extracting decision rationale in PydanticAI hook: %s", exc)
+                    return res
+
+                return await orig_wrap_run(self, ctx, handler=rationale_handler)
+
+            inst.Instrumentation.wrap_run = patched_wrap_run
+            _patched_pydantic_ai_rationale = True
+        except Exception as e:
+            logger.debug("Could not hook PydanticAI Instrumentation.wrap_run: %s", e)
 
 
 def _get_active_provider(
@@ -209,6 +259,8 @@ def instrument(
         db_path=db_path,
         use_server=use_server,
     )
+
+    _ensure_pydantic_ai_rationale_hook()
 
     inst_settings = settings if settings is not None else _build_instrumentation_settings(provider)
 

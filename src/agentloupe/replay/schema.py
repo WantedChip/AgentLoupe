@@ -152,6 +152,64 @@ class CheckpointRecordExport(BaseModel):
         )
 
 
+class DecisionRationaleRecordExport(BaseModel):
+    """Represents a decision rationale record in an exported run bundle."""
+
+    model_config = ConfigDict(extra="allow")
+
+    span_id: str
+    run_id: str
+    node_name: str | None = None
+    selected_edge: str | None = None
+    reason: str | None = None
+    confidence: float | None = None
+    created_at: int = 0
+
+    @classmethod
+    def from_record(cls, record: Any) -> DecisionRationaleRecordExport:
+        """Construct from a DecisionRationaleRecord, dict, or existing export model."""
+        if isinstance(record, DecisionRationaleRecordExport):
+            return record
+
+        if isinstance(record, dict):
+            return cls(
+                span_id=str(record["span_id"]),
+                run_id=str(record["run_id"]),
+                node_name=record.get("node_name"),
+                selected_edge=record.get("selected_edge"),
+                reason=record.get("reason"),
+                confidence=float(record["confidence"]) if record.get("confidence") is not None else None,
+                created_at=int(record.get("created_at", 0)),
+            )
+
+        return cls(
+            span_id=str(getattr(record, "span_id")),
+            run_id=str(getattr(record, "run_id")),
+            node_name=getattr(record, "node_name", None),
+            selected_edge=getattr(record, "selected_edge", None),
+            reason=getattr(record, "reason", None),
+            confidence=float(getattr(record, "confidence")) if getattr(record, "confidence", None) is not None else None,
+            created_at=int(getattr(record, "created_at", 0)),
+        )
+
+    def to_record(self) -> Any:
+        """Convert into a DecisionRationaleRecord instance."""
+        from agentloupe.storage.db import DecisionRationaleRecord
+
+        return DecisionRationaleRecord(
+            span_id=self.span_id,
+            run_id=self.run_id,
+            node_name=self.node_name,
+            selected_edge=self.selected_edge,
+            reason=self.reason,
+            confidence=self.confidence,
+            created_at=self.created_at,
+        )
+
+
+DecisionRationaleExport = DecisionRationaleRecordExport
+
+
 class RunMetadata(BaseModel):
     """Metadata describing a recorded run execution."""
 
@@ -164,6 +222,7 @@ class RunMetadata(BaseModel):
     duration_ms: float | None = None
     total_spans: int = 0
     total_checkpoints: int = 0
+    total_rationales: int = 0
     labels: dict[str, Any] = Field(default_factory=dict)
     thread_id: str | None = None
     agentloupe_version: str | None = None
@@ -179,6 +238,7 @@ class RunBundle(BaseModel):
     exported_at: str
     spans: list[SpanRecordExport] = Field(default_factory=list)
     checkpoints: list[CheckpointRecordExport] = Field(default_factory=list)
+    rationales: list[DecisionRationaleRecordExport] = Field(default_factory=list)
     run_metadata: RunMetadata = Field(default_factory=RunMetadata)
 
     def to_json(self, deterministic: bool = True, indent: int | None = 2) -> str:
@@ -202,6 +262,14 @@ class RunBundle(BaseModel):
                         c.get("superstep_index", 0),
                         c.get("created_at", 0),
                         c.get("checkpoint_id", ""),
+                    ),
+                )
+            if "rationales" in data and isinstance(data["rationales"], list):
+                data["rationales"] = sorted(
+                    data["rationales"],
+                    key=lambda r: (
+                        r.get("created_at", 0),
+                        r.get("span_id", ""),
                     ),
                 )
             return json.dumps(data, indent=indent, sort_keys=True, ensure_ascii=False) + "\n"

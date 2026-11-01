@@ -2,6 +2,10 @@
 
 from agentloupe._version import __version__
 from agentloupe.capture.checkpoint_saver import AgentLoupeCheckpointer
+from agentloupe.capture.rationale import (
+    DecisionRationale,
+    extract_decision_rationale,
+)
 from agentloupe.diff.engine import diff_runs
 from agentloupe.diff.schema import (
     AlignedStep,
@@ -62,6 +66,8 @@ from agentloupe.replay.loader import (
 )
 from agentloupe.replay.schema import (
     CheckpointRecordExport,
+    DecisionRationaleExport,
+    DecisionRationaleRecordExport,
     RunBundle,
     RunMetadata,
     SpanEventExport,
@@ -73,13 +79,17 @@ from agentloupe.server.launcher import ensure_server_running, stop_server
 from agentloupe.server.ws import ConnectionManager
 from agentloupe.storage.db import (
     CheckpointRecord,
+    DecisionRationaleRecord,
     get_checkpoint,
     get_checkpoints,
     get_checkpoints_for_thread,
     get_connection,
     get_db_path,
+    get_decision_rationale,
+    get_decision_rationales_for_run,
     init_db,
     insert_checkpoint,
+    insert_decision_rationale,
 )
 
 __all__ = [
@@ -90,6 +100,10 @@ __all__ = [
     "CheckpointRecord",
     "CheckpointRecordExport",
     "ConnectionManager",
+    "DecisionRationale",
+    "DecisionRationaleExport",
+    "DecisionRationaleRecord",
+    "DecisionRationaleRecordExport",
     "DiffSummary",
     "DivergingEdge",
     "ForkResult",
@@ -116,6 +130,7 @@ __all__ = [
     "diff_runs",
     "ensure_server_running",
     "export_run",
+    "extract_decision_rationale",
     "fork_run",
     "get_breakpoints",
     "get_checkpoint",
@@ -123,6 +138,8 @@ __all__ = [
     "get_checkpoints_for_thread",
     "get_connection",
     "get_db_path",
+    "get_decision_rationale",
+    "get_decision_rationales_for_run",
     "get_run_id_for_thread",
     "get_session",
     "get_thread_id_for_run",
@@ -131,6 +148,7 @@ __all__ = [
     "init_db",
     "init_tracer_provider",
     "insert_checkpoint",
+    "insert_decision_rationale",
     "instrument",
     "instrument_pydantic_ai",
     "is_breakpoint",

@@ -7,12 +7,21 @@ import logging
 from pathlib import Path
 import sqlite3
 import threading
+import time
 from typing import Any, Sequence
 
 from opentelemetry.sdk.trace import ReadableSpan
 from opentelemetry.sdk.trace.export import SpanExporter, SpanExportResult
 from opentelemetry.trace import format_span_id, format_trace_id
 
+from agentloupe.capture.rationale import extract_decision_rationale
+from agentloupe.otel.semconv import (
+    AGENTLOUPE_DECISION_CONFIDENCE,
+    AGENTLOUPE_DECISION_REASON,
+    AGENTLOUPE_DECISION_SELECTED_EDGE,
+    AGENTLOUPE_NODE_NAME,
+    AGENTLOUPE_RUN_ID,
+)
 from agentloupe.storage.db import get_connection, get_db_path, init_db
 
 logger = logging.getLogger(__name__)
@@ -65,6 +74,7 @@ class SQLiteSpanExporter(SpanExporter):
 
         span_rows = []
         event_rows = []
+        rationale_rows = []
 
         for span in spans:
             ctx = span.get_span_context()
@@ -115,6 +125,49 @@ class SQLiteSpanExporter(SpanExporter):
                     ev_attrs_json,
                 ))
 
+            # Inspect span attributes for decision rationale
+            attrs = span.attributes or {}
+            reason = attrs.get(AGENTLOUPE_DECISION_REASON)
+            selected_edge = attrs.get(AGENTLOUPE_DECISION_SELECTED_EDGE)
+            confidence = attrs.get(AGENTLOUPE_DECISION_CONFIDENCE)
+
+            # Fallback extraction from final_result or agentloupe.output if direct attributes not found
+            if reason is None and selected_edge is None and confidence is None:
+                if "final_result" in attrs:
+                    r = extract_decision_rationale(attrs["final_result"])
+                    if r.has_rationale:
+                        reason, selected_edge, confidence = r.reason, r.selected_edge, r.confidence
+                elif "agentloupe.output" in attrs:
+                    r = extract_decision_rationale(attrs["agentloupe.output"])
+                    if r.has_rationale:
+                        reason, selected_edge, confidence = r.reason, r.selected_edge, r.confidence
+
+            if reason is not None or selected_edge is not None or confidence is not None:
+                resolved_run_id = (
+                    attrs.get(AGENTLOUPE_RUN_ID)
+                    or trace_id_str
+                )
+                node_name = (
+                    attrs.get(AGENTLOUPE_NODE_NAME)
+                    or attrs.get("gen_ai.agent.name")
+                    or span.name
+                )
+                conf_val = float(confidence) if confidence is not None else None
+                created_at = (
+                    int(span.start_time // 1_000_000)
+                    if span.start_time
+                    else int(time.time() * 1000)
+                )
+                rationale_rows.append((
+                    span_id_str,
+                    str(resolved_run_id),
+                    str(node_name) if node_name is not None else None,
+                    str(selected_edge) if selected_edge is not None else None,
+                    str(reason) if reason is not None else None,
+                    conf_val,
+                    created_at,
+                ))
+
         try:
             with self._lock:
                 if self._is_shutdown:
@@ -139,6 +192,16 @@ class SQLiteSpanExporter(SpanExporter):
                             ) VALUES (?, ?, ?, ?)
                             """,
                             event_rows,
+                        )
+
+                    if rationale_rows:
+                        self._conn.executemany(
+                            """
+                            INSERT OR REPLACE INTO decision_rationale (
+                                span_id, run_id, node_name, selected_edge, reason, confidence, created_at
+                            ) VALUES (?, ?, ?, ?, ?, ?, ?)
+                            """,
+                            rationale_rows,
                         )
             return SpanExportResult.SUCCESS
         except sqlite3.Error as exc:

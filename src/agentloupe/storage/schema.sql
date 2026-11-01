@@ -60,3 +60,17 @@ CREATE INDEX IF NOT EXISTS idx_checkpoints_thread_id ON checkpoints(thread_id);
 CREATE INDEX IF NOT EXISTS idx_checkpoints_superstep ON checkpoints(run_id, superstep_index);
 CREATE INDEX IF NOT EXISTS idx_checkpoints_created_at ON checkpoints(created_at);
 
+-- Phase v0.4.1 Foundation: Decision Rationale Capture & Storage
+CREATE TABLE IF NOT EXISTS decision_rationale (
+    span_id TEXT PRIMARY KEY,
+    run_id TEXT NOT NULL,
+    node_name TEXT,
+    selected_edge TEXT,
+    reason TEXT,
+    confidence REAL,
+    created_at INTEGER
+);
+
+CREATE INDEX IF NOT EXISTS idx_decision_rationale_run_id ON decision_rationale(run_id);
+CREATE INDEX IF NOT EXISTS idx_decision_rationale_created_at ON decision_rationale(created_at);
+

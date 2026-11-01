@@ -27,6 +27,14 @@ from pydantic import BaseModel, Field
 from starlette.staticfiles import StaticFiles
 
 from agentloupe._version import __version__
+from agentloupe.capture.rationale import extract_decision_rationale
+from agentloupe.otel.semconv import (
+    AGENTLOUPE_DECISION_CONFIDENCE,
+    AGENTLOUPE_DECISION_REASON,
+    AGENTLOUPE_DECISION_SELECTED_EDGE,
+    AGENTLOUPE_NODE_NAME,
+    AGENTLOUPE_RUN_ID,
+)
 from agentloupe.server.ws import (
     ConnectionManager,
     get_recent_spans,
@@ -220,6 +228,43 @@ def save_span_rows(
     if not span_rows:
         return
 
+    rationale_rows: list[tuple[Any, ...]] = []
+    for r in span_rows:
+        trace_id_str, span_id_str, parent_id_str, name, kind_str, start_nano, end_nano, status_str, status_msg, res_json, attrs_json = r
+        try:
+            attrs = json.loads(attrs_json) if attrs_json else {}
+        except Exception:
+            attrs = {}
+
+        reason = attrs.get(AGENTLOUPE_DECISION_REASON)
+        selected_edge = attrs.get(AGENTLOUPE_DECISION_SELECTED_EDGE)
+        confidence = attrs.get(AGENTLOUPE_DECISION_CONFIDENCE)
+
+        if reason is None and selected_edge is None and confidence is None:
+            if "final_result" in attrs:
+                res = extract_decision_rationale(attrs["final_result"])
+                if res.has_rationale:
+                    reason, selected_edge, confidence = res.reason, res.selected_edge, res.confidence
+            elif "agentloupe.output" in attrs:
+                res = extract_decision_rationale(attrs["agentloupe.output"])
+                if res.has_rationale:
+                    reason, selected_edge, confidence = res.reason, res.selected_edge, res.confidence
+
+        if reason is not None or selected_edge is not None or confidence is not None:
+            resolved_run_id = attrs.get(AGENTLOUPE_RUN_ID) or trace_id_str
+            node_name = attrs.get(AGENTLOUPE_NODE_NAME) or attrs.get("gen_ai.agent.name") or name
+            conf_val = float(confidence) if confidence is not None else None
+            created_at = int(start_nano // 1_000_000) if start_nano else int(time.time() * 1000)
+            rationale_rows.append((
+                span_id_str,
+                str(resolved_run_id),
+                str(node_name) if node_name is not None else None,
+                str(selected_edge) if selected_edge is not None else None,
+                str(reason) if reason is not None else None,
+                conf_val,
+                created_at,
+            ))
+
     conn = get_connection(db_path, check_same_thread=False)
     try:
         with conn:
@@ -241,6 +286,15 @@ def save_span_rows(
                     ) VALUES (?, ?, ?, ?)
                     """,
                     event_rows,
+                )
+            if rationale_rows:
+                conn.executemany(
+                    """
+                    INSERT OR REPLACE INTO decision_rationale (
+                        span_id, run_id, node_name, selected_edge, reason, confidence, created_at
+                    ) VALUES (?, ?, ?, ?, ?, ?, ?)
+                    """,
+                    rationale_rows,
                 )
     finally:
         conn.close()

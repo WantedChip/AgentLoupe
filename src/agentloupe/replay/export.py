@@ -12,6 +12,7 @@ from typing import Any
 from agentloupe._version import __version__
 from agentloupe.replay.schema import (
     CheckpointRecordExport,
+    DecisionRationaleRecordExport,
     RunBundle,
     RunMetadata,
     SpanEventRecordExport,
@@ -21,6 +22,7 @@ from agentloupe.storage.db import (
     get_checkpoints,
     get_checkpoints_for_thread,
     get_connection,
+    get_decision_rationales_for_run,
     init_db,
 )
 
@@ -167,6 +169,13 @@ def build_run_bundle(
         key=lambda c: (c.superstep_index, c.created_at, c.checkpoint_id)
     )
 
+    # Query decision rationales for run_id
+    raw_rationales = get_decision_rationales_for_run(str(run_id), db_path=db_path)
+    rationales: list[DecisionRationaleRecordExport] = [
+        DecisionRationaleRecordExport.from_record(r) for r in raw_rationales
+    ]
+    rationales.sort(key=lambda r: (r.created_at, r.span_id))
+
     # Derive RunMetadata
     start_time = min((s.start_time for s in spans), default=None)
     end_times = [s.end_time for s in spans if s.end_time is not None]
@@ -225,6 +234,7 @@ def build_run_bundle(
         duration_ms=duration_ms,
         total_spans=len(spans),
         total_checkpoints=len(checkpoints),
+        total_rationales=len(rationales),
         labels=labels,
         thread_id=thread_id,
         agentloupe_version=__version__,
@@ -237,7 +247,8 @@ def build_run_bundle(
         # Determine latest timestamp in the run
         max_span_ns = max((s.end_time or s.start_time for s in spans), default=0)
         max_cp_ns = max((c.created_at * 1_000_000 for c in checkpoints), default=0)
-        latest_ns = max(max_span_ns, max_cp_ns)
+        max_rat_ns = max((r.created_at * 1_000_000 for r in rationales), default=0)
+        latest_ns = max(max_span_ns, max_cp_ns, max_rat_ns)
         if latest_ns > 0:
             dt = datetime.fromtimestamp(latest_ns / 1_000_000_000, tz=timezone.utc)
             final_exported_at = dt.strftime("%Y-%m-%dT%H:%M:%SZ")
@@ -250,6 +261,7 @@ def build_run_bundle(
         exported_at=final_exported_at,
         spans=spans,
         checkpoints=checkpoints,
+        rationales=rationales,
         run_metadata=run_meta,
     )
 

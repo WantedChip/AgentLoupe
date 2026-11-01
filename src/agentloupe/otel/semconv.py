@@ -44,6 +44,11 @@ AGENTLOUPE_NODE_NAME = "agentloupe.node.name"
 AGENTLOUPE_SUBGRAPH = "agentloupe.subgraph"
 AGENTLOUPE_SESSION_ID = "agentloupe.session.id"
 
+# Decision Rationale Semantic Keys (Phase v0.4)
+AGENTLOUPE_DECISION_REASON = "agentloupe.decision.reason"
+AGENTLOUPE_DECISION_SELECTED_EDGE = "agentloupe.decision.selected_edge"
+AGENTLOUPE_DECISION_CONFIDENCE = "agentloupe.decision.confidence"
+
 
 class GenAiOperationName(str, Enum):
     """Common GenAI operation names."""

@@ -23,8 +23,12 @@ from opentelemetry.sdk.trace import TracerProvider
 from opentelemetry.trace import StatusCode
 
 from agentloupe._version import __version__
+from agentloupe.capture.rationale import extract_decision_rationale
 from agentloupe.otel.provider import get_tracer
 from agentloupe.otel.semconv import (
+    AGENTLOUPE_DECISION_CONFIDENCE,
+    AGENTLOUPE_DECISION_REASON,
+    AGENTLOUPE_DECISION_SELECTED_EDGE,
     AGENTLOUPE_NODE_NAME,
     AGENTLOUPE_RUN_ID,
     AGENTLOUPE_SUBGRAPH,
@@ -418,6 +422,24 @@ class AgentLoupeCallbackHandler(BaseCallbackHandler):
                 try:
                     if self.capture_payloads and outputs is not None:
                         record.span.set_attribute("agentloupe.output", _serialize_and_truncate(outputs))
+
+                    if outputs is not None:
+                        try:
+                            rationale = extract_decision_rationale(outputs)
+                            if rationale.has_rationale:
+                                if rationale.reason is not None:
+                                    record.span.set_attribute(AGENTLOUPE_DECISION_REASON, str(rationale.reason))
+                                if rationale.selected_edge is not None:
+                                    record.span.set_attribute(
+                                        AGENTLOUPE_DECISION_SELECTED_EDGE, str(rationale.selected_edge)
+                                    )
+                                if rationale.confidence is not None:
+                                    record.span.set_attribute(
+                                        AGENTLOUPE_DECISION_CONFIDENCE, float(rationale.confidence)
+                                    )
+                        except Exception as exc:
+                            logger.debug("Error extracting decision rationale in on_chain_end: %s", exc)
+
                     record.span.set_status(StatusCode.OK)
                 finally:
                     try:

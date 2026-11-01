@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from contextlib import contextmanager
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 import importlib.resources
 import json
 import os
@@ -339,5 +339,142 @@ def get_checkpoint(
             checkpoint_json=row["checkpoint_json"],
             created_at=row["created_at"],
         )
+    finally:
+        conn.close()
+
+
+@dataclass
+class DecisionRationaleRecord:
+    """Represents a captured decision rationale record from SQLite storage."""
+
+    span_id: str
+    run_id: str
+    node_name: str | None = None
+    selected_edge: str | None = None
+    reason: str | None = None
+    confidence: float | None = None
+    created_at: int = field(default_factory=lambda: int(time.time() * 1000))
+
+    def __getitem__(self, item: str) -> Any:
+        if hasattr(self, item):
+            return getattr(self, item)
+        raise KeyError(item)
+
+    def get(self, item: str, default: Any = None) -> Any:
+        try:
+            return self[item]
+        except KeyError:
+            return default
+
+
+def insert_decision_rationale(
+    rationale: DecisionRationaleRecord | dict[str, Any],
+    db_path: str | Path | None = None,
+) -> None:
+    """Insert or replace a decision rationale record in SQLite storage."""
+    init_db(db_path)
+    conn = get_connection(db_path)
+    try:
+        if isinstance(rationale, dict):
+            span_id = str(rationale["span_id"])
+            run_id = str(rationale["run_id"])
+            node_name = rationale.get("node_name")
+            selected_edge = rationale.get("selected_edge")
+            reason = rationale.get("reason")
+            confidence = rationale.get("confidence")
+            created_at = int(rationale.get("created_at") or int(time.time() * 1000))
+        else:
+            span_id = str(rationale.span_id)
+            run_id = str(rationale.run_id)
+            node_name = rationale.node_name
+            selected_edge = rationale.selected_edge
+            reason = rationale.reason
+            confidence = rationale.confidence
+            created_at = int(rationale.created_at)
+
+        conn.execute(
+            """
+            INSERT OR REPLACE INTO decision_rationale (
+                span_id, run_id, node_name, selected_edge, reason, confidence, created_at
+            ) VALUES (?, ?, ?, ?, ?, ?, ?);
+            """,
+            (
+                span_id,
+                run_id,
+                str(node_name) if node_name is not None else None,
+                str(selected_edge) if selected_edge is not None else None,
+                str(reason) if reason is not None else None,
+                float(confidence) if confidence is not None else None,
+                created_at,
+            ),
+        )
+        conn.commit()
+    finally:
+        conn.close()
+
+
+def get_decision_rationale(
+    span_id: str,
+    db_path: str | Path | None = None,
+) -> DecisionRationaleRecord | None:
+    """Retrieve a single decision rationale record by span_id."""
+    init_db(db_path)
+    conn = get_connection(db_path)
+    try:
+        cursor = conn.execute(
+            """
+            SELECT span_id, run_id, node_name, selected_edge, reason, confidence, created_at
+            FROM decision_rationale
+            WHERE span_id = ?
+            LIMIT 1;
+            """,
+            (str(span_id),),
+        )
+        row = cursor.fetchone()
+        if row is None:
+            return None
+        return DecisionRationaleRecord(
+            span_id=row["span_id"],
+            run_id=row["run_id"],
+            node_name=row["node_name"],
+            selected_edge=row["selected_edge"],
+            reason=row["reason"],
+            confidence=row["confidence"],
+            created_at=row["created_at"],
+        )
+    finally:
+        conn.close()
+
+
+def get_decision_rationales_for_run(
+    run_id: str,
+    db_path: str | Path | None = None,
+) -> list[DecisionRationaleRecord]:
+    """Retrieve all decision rationale records for a given run_id, ordered by created_at."""
+    init_db(db_path)
+    conn = get_connection(db_path)
+    try:
+        cursor = conn.execute(
+            """
+            SELECT span_id, run_id, node_name, selected_edge, reason, confidence, created_at
+            FROM decision_rationale
+            WHERE run_id = ?
+            ORDER BY created_at ASC;
+            """,
+            (str(run_id),),
+        )
+        rows = cursor.fetchall()
+        return [
+            DecisionRationaleRecord(
+                span_id=r["span_id"],
+                run_id=r["run_id"],
+                node_name=r["node_name"],
+                selected_edge=r["selected_edge"],
+                reason=r["reason"],
+                confidence=r["confidence"],
+                created_at=r["created_at"],
+            )
+            for r in rows
+        ]
     finally:
         conn.close()

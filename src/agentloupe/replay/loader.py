@@ -11,11 +11,19 @@ import gzip
 import json
 import logging
 from pathlib import Path
+import time
 from typing import Any
 
+from agentloupe.otel.semconv import (
+    AGENTLOUPE_DECISION_CONFIDENCE,
+    AGENTLOUPE_DECISION_REASON,
+    AGENTLOUPE_DECISION_SELECTED_EDGE,
+    AGENTLOUPE_NODE_NAME,
+)
 from agentloupe.replay.export import load_run_bundle
 from agentloupe.replay.schema import (
     CheckpointRecordExport,
+    DecisionRationaleRecordExport,
     RunBundle,
     SpanEventRecordExport,
     SpanRecordExport,
@@ -148,6 +156,46 @@ def import_run_bundle(
                 int(cp.created_at),
             ))
 
+        rationale_rows: list[tuple[Any, ...]] = []
+        if getattr(bundle, "rationales", None):
+            for r in bundle.rationales:
+                rationale_rows.append((
+                    str(r.span_id),
+                    str(r.run_id or bundle.run_id),
+                    str(r.node_name) if r.node_name is not None else None,
+                    str(r.selected_edge) if r.selected_edge is not None else None,
+                    str(r.reason) if r.reason is not None else None,
+                    float(r.confidence) if r.confidence is not None else None,
+                    int(r.created_at),
+                ))
+
+        if not rationale_rows and bundle.spans:
+            for s in bundle.spans:
+                attrs = s.attributes or {}
+                reason = attrs.get(AGENTLOUPE_DECISION_REASON)
+                selected_edge = attrs.get(AGENTLOUPE_DECISION_SELECTED_EDGE)
+                confidence = attrs.get(AGENTLOUPE_DECISION_CONFIDENCE)
+                if reason is not None or selected_edge is not None or confidence is not None:
+                    node_name = (
+                        attrs.get(AGENTLOUPE_NODE_NAME)
+                        or attrs.get("gen_ai.agent.name")
+                        or s.name
+                    )
+                    created_at = (
+                        int(s.start_time // 1_000_000)
+                        if s.start_time
+                        else int(time.time() * 1000)
+                    )
+                    rationale_rows.append((
+                        str(s.span_id),
+                        str(s.run_id or bundle.run_id),
+                        str(node_name) if node_name is not None else None,
+                        str(selected_edge) if selected_edge is not None else None,
+                        str(reason) if reason is not None else None,
+                        float(confidence) if confidence is not None else None,
+                        created_at,
+                    ))
+
         with conn:
             # 1. Insert or replace spans
             if span_rows:
@@ -194,6 +242,17 @@ def import_run_bundle(
                     ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                     """,
                     checkpoint_rows,
+                )
+
+            # 4. Insert or replace decision rationales
+            if rationale_rows:
+                conn.executemany(
+                    """
+                    INSERT OR REPLACE INTO decision_rationale (
+                        span_id, run_id, node_name, selected_edge, reason, confidence, created_at
+                    ) VALUES (?, ?, ?, ?, ?, ?, ?)
+                    """,
+                    rationale_rows,
                 )
 
         return len(span_rows), len(checkpoint_rows)
