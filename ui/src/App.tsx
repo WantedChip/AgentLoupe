@@ -9,8 +9,9 @@ import { ImportRunButton } from './components/export/ImportRunButton';
 import { PlaybackControls } from './components/replay/PlaybackControls';
 import { TimelineView } from './components/timeline/TimelineView';
 import { GraphView } from './components/graph/GraphView';
+import { RunDiffView } from './components/diff/RunDiffView';
 import { StateInspector } from './components/inspector/StateInspector';
-import { Radio, Search, Layers, Clock, Table, Network, PanelRight } from 'lucide-react';
+import { Radio, Search, Layers, Clock, Table, Network, PanelRight, GitCompare } from 'lucide-react';
 
 export const App: React.FC = () => {
   const { spans, status, runId, receivedCount, serverVersion, clearSpans } =
@@ -30,7 +31,7 @@ export const App: React.FC = () => {
     setInspectorOpen,
   } = useSelectionStore();
 
-  const [activeTab, setActiveTab] = useState<'timeline' | 'graph' | 'table'>('timeline');
+  const [activeTab, setActiveTab] = useState<'timeline' | 'graph' | 'table' | 'diff'>('timeline');
 
   const formatDuration = (startNano: number, endNano: number | null): string => {
     if (!endNano) return 'running...';
@@ -133,6 +134,16 @@ export const App: React.FC = () => {
                   <Table size={14} />
                   <span>Raw Stream</span>
                 </button>
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={activeTab === 'diff'}
+                  className={`view-tab-btn ${activeTab === 'diff' ? 'view-tab-active' : ''}`}
+                  onClick={() => setActiveTab('diff')}
+                >
+                  <GitCompare size={14} />
+                  <span>Run Diff</span>
+                </button>
               </div>
 
               {/* Inspector Drawer Toggle Button */}
@@ -150,7 +161,7 @@ export const App: React.FC = () => {
           </div>
 
           {/* Video-player style replay & playback scrub controls */}
-          {spans.length > 0 && (
+          {spans.length > 0 && activeTab !== 'diff' && (
             <PlaybackControls
               spans={spans}
               activeRunId={runId || (spans.length > 0 ? spans[0].run_id : null)}
@@ -170,6 +181,11 @@ export const App: React.FC = () => {
               selectedSpanId={selectedSpanId}
               onSelectNode={selectNode}
               onSelectSpan={selectSpan}
+            />
+          ) : activeTab === 'diff' ? (
+            <RunDiffView
+              spans={spans}
+              activeRunId={runId || (spans.length > 0 ? spans[0].run_id : null)}
             />
           ) : (
             /* Fallback / Detailed Raw Table View */
