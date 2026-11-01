@@ -7,11 +7,12 @@ OTel spans adhering to OpenTelemetry GenAI semantic conventions.
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 import json
 import logging
 import os
 import threading
+import time
 from typing import Any
 from uuid import UUID
 
@@ -26,12 +27,17 @@ from agentloupe.otel.semconv import (
     AGENTLOUPE_NODE_NAME,
     AGENTLOUPE_RUN_ID,
     AGENTLOUPE_SUBGRAPH,
+    AGENTLOUPE_TTFT_MS,
+    GEN_AI_CONTENT_BATCH,
+    GEN_AI_CONTENT_CHUNK_PROGRESS,
     GEN_AI_CONTENT_COMPLETION,
+    GEN_AI_CONTENT_FIRST_CHUNK,
     GEN_AI_CONTENT_PROMPT,
     GEN_AI_OPERATION_NAME,
     GEN_AI_REQUEST_MAX_TOKENS,
     GEN_AI_REQUEST_MODEL,
     GEN_AI_REQUEST_TEMPERATURE,
+    GEN_AI_RESPONSE_TIME_TO_FIRST_TOKEN_MS,
     GEN_AI_SYSTEM,
     GEN_AI_USAGE_INPUT_TOKENS,
     GEN_AI_USAGE_OUTPUT_TOKENS,
@@ -90,6 +96,13 @@ class _RunSpanRecord:
     parent_run_id: str | None
     token: object | None
     root_run_id: str
+    node_name: str | None = None
+    start_time: float = field(default_factory=time.perf_counter)
+    token_count: int = 0
+    stream_chunks: list[str] = field(default_factory=list)
+    last_batch_time: float = field(default_factory=time.perf_counter)
+    last_batch_token_index: int = 0
+    first_token_time: float | None = None
 
 
 class AgentLoupeCallbackHandler(BaseCallbackHandler):
@@ -120,7 +133,104 @@ class AgentLoupeCallbackHandler(BaseCallbackHandler):
             self.capture_payloads = env_val not in ("0", "false", "no", "off")
 
         self._runs: dict[str, _RunSpanRecord] = {}
+        self._parent_map: dict[str, str] = {}
+        self._completed_contexts: dict[str, tuple[context.Context, str, str]] = {}
         self._lock = threading.Lock()
+
+    def _resolve_parent_context(
+        self, parent_key: str | None
+    ) -> tuple[context.Context | None, str | None]:
+        """Recursively resolve parent OTel context and root_run_id across arbitrary nesting depth."""
+        if parent_key is None:
+            return None, None
+
+        # 1. Direct active run
+        if parent_key in self._runs:
+            rec = self._runs[parent_key]
+            return rec.context, rec.root_run_id
+
+        # 2. Completed run contexts
+        if parent_key in self._completed_contexts:
+            ctx, root_run_id, _ = self._completed_contexts[parent_key]
+            return ctx, root_run_id
+
+        # 3. Walk parent map recursively
+        curr = parent_key
+        visited: set[str] = set()
+        while curr in self._parent_map and curr not in visited:
+            visited.add(curr)
+            curr = self._parent_map[curr]
+            if curr in self._runs:
+                rec = self._runs[curr]
+                return rec.context, rec.root_run_id
+            if curr in self._completed_contexts:
+                ctx, root_run_id, _ = self._completed_contexts[curr]
+                return ctx, root_run_id
+
+        # 4. Fallback to ambient active OTel span
+        ambient_span = trace.get_current_span()
+        if ambient_span and ambient_span.get_span_context().is_valid:
+            ctx = context.get_current()
+            trace_id_hex = format(ambient_span.get_span_context().trace_id, "032x")
+            return ctx, trace_id_hex
+
+        return None, None
+
+    def _record_completed_context(self, run_key: str, record: _RunSpanRecord) -> None:
+        """Cache completed run context for descendant lookups while bounding memory."""
+        try:
+            span_id_hex = format(record.span.get_span_context().span_id, "016x")
+            self._completed_contexts[run_key] = (record.context, record.root_run_id, span_id_hex)
+            if len(self._completed_contexts) > 5000:
+                oldest_keys = list(self._completed_contexts.keys())[:1000]
+                for k in oldest_keys:
+                    self._completed_contexts.pop(k, None)
+        except Exception:
+            pass
+
+    def close(self, error: BaseException | None = None) -> None:
+        """Close all active/unclosed spans managed by this handler.
+
+        Ensures no orphaned spans remain unclosed on pipeline abortion or shutdown.
+        """
+        with self._lock:
+            remaining = list(self._runs.items())
+            self._runs.clear()
+
+        for k, rec in remaining:
+            try:
+                if error is not None:
+                    rec.span.set_status(StatusCode.ERROR, description=str(error))
+                    rec.span.record_exception(error)
+                else:
+                    rec.span.set_status(
+                        StatusCode.ERROR,
+                        description="Unclosed span closed on handler shutdown",
+                    )
+            finally:
+                try:
+                    rec.span.end()
+                finally:
+                    self._record_completed_context(k, rec)
+                    if rec.token is not None:
+                        try:
+                            context.detach(rec.token)
+                        except Exception:
+                            pass
+
+    def __enter__(self) -> AgentLoupeCallbackHandler:
+        return self
+
+    def __exit__(
+        self,
+        exc_type: type[BaseException] | None,
+        exc_val: BaseException | None,
+        exc_tb: Any,
+    ) -> None:
+        if exc_val is not None:
+            self.close(error=exc_val)
+        else:
+            self.close()
 
     def on_chain_start(
         self,
@@ -134,25 +244,25 @@ class AgentLoupeCallbackHandler(BaseCallbackHandler):
         **kwargs: Any,
     ) -> None:
         """Invoked when a chain, graph, or node starts running."""
+        span = None
+        token = None
         try:
             run_key = str(run_id)
             parent_key = str(parent_run_id) if parent_run_id is not None else None
 
-            # Determine node vs root graph vs generic chain
+            # Determine node vs root graph vs subgraph / generic chain
             node_name = None
-            if metadata and "langgraph_node" in metadata:
+            if metadata and "langgraph_node" in metadata and kwargs.get("name") != "LangGraph":
                 node_name = str(metadata["langgraph_node"])
             elif parent_key is not None and kwargs.get("name") and kwargs.get("name") != "LangGraph":
                 node_name = str(kwargs.get("name"))
 
             with self._lock:
-                parent_record = self._runs.get(parent_key) if parent_key else None
+                if parent_key is not None:
+                    self._parent_map[run_key] = parent_key
 
-                if parent_record is not None:
-                    parent_ctx = parent_record.context
-                    root_run_id = parent_record.root_run_id
-                else:
-                    parent_ctx = None
+                parent_ctx, root_run_id = self._resolve_parent_context(parent_key)
+                if root_run_id is None:
                     root_run_id = parent_key or run_key
 
                 if node_name:
@@ -166,14 +276,14 @@ class AgentLoupeCallbackHandler(BaseCallbackHandler):
                     span = self.tracer.start_span(span_name, context=parent_ctx)
                     span_ctx = trace.set_span_in_context(span, parent_ctx)
                 else:
-                    span = self.tracer.start_span(span_name)
-                    span_ctx = trace.set_span_in_context(span)
+                    root_ctx = trace.set_span_in_context(trace.INVALID_SPAN, context.Context())
+                    span = self.tracer.start_span(span_name, context=root_ctx)
+                    span_ctx = trace.set_span_in_context(span, root_ctx)
 
-                token = None
                 try:
                     token = context.attach(span_ctx)
                 except Exception:
-                    pass
+                    token = None
 
                 span.set_attribute(GEN_AI_SYSTEM, GenAiSystem.LANGGRAPH.value)
                 span.set_attribute(AGENTLOUPE_RUN_ID, root_run_id)
@@ -210,8 +320,20 @@ class AgentLoupeCallbackHandler(BaseCallbackHandler):
                     parent_run_id=parent_key,
                     token=token,
                     root_run_id=root_run_id,
+                    node_name=node_name,
                 )
         except Exception as e:
+            if span is not None:
+                try:
+                    span.set_status(StatusCode.ERROR, description=str(e))
+                    span.record_exception(e)
+                finally:
+                    span.end()
+            if token is not None:
+                try:
+                    context.detach(token)
+                except Exception:
+                    pass
             logger.debug("Error in AgentLoupeCallbackHandler.on_chain_start: %s", e)
 
     def on_chain_end(
@@ -229,15 +351,20 @@ class AgentLoupeCallbackHandler(BaseCallbackHandler):
                 record = self._runs.pop(run_key, None)
 
             if record is not None:
-                if self.capture_payloads and outputs is not None:
-                    record.span.set_attribute("agentloupe.output", _serialize_and_truncate(outputs))
-                record.span.set_status(StatusCode.OK)
-                record.span.end()
-                if record.token is not None:
+                try:
+                    if self.capture_payloads and outputs is not None:
+                        record.span.set_attribute("agentloupe.output", _serialize_and_truncate(outputs))
+                    record.span.set_status(StatusCode.OK)
+                finally:
                     try:
-                        context.detach(record.token)
-                    except Exception:
-                        pass
+                        record.span.end()
+                    finally:
+                        self._record_completed_context(run_key, record)
+                        if record.token is not None:
+                            try:
+                                context.detach(record.token)
+                            except Exception:
+                                pass
         except Exception as e:
             logger.debug("Error in AgentLoupeCallbackHandler.on_chain_end: %s", e)
 
@@ -252,18 +379,54 @@ class AgentLoupeCallbackHandler(BaseCallbackHandler):
         """Invoked when a chain, graph, or node encounters an error."""
         try:
             run_key = str(run_id)
+            parent_key = str(parent_run_id) if parent_run_id is not None else None
             with self._lock:
                 record = self._runs.pop(run_key, None)
 
             if record is not None:
-                record.span.set_status(StatusCode.ERROR, description=str(error))
-                record.span.record_exception(error)
-                record.span.end()
-                if record.token is not None:
+                try:
+                    record.span.set_status(StatusCode.ERROR, description=str(error))
+                    record.span.record_exception(error)
+
+                    # If this is the root span (parent_key is None or record.parent_run_id is None),
+                    # clean up any remaining orphaned descendant spans belonging to this run
+                    if parent_key is None or record.parent_run_id is None:
+                        with self._lock:
+                            orphaned = [
+                                (k, r)
+                                for k, r in list(self._runs.items())
+                                if r.root_run_id == record.root_run_id and k != run_key
+                            ]
+                            for k, _ in orphaned:
+                                self._runs.pop(k, None)
+
+                        for k_orph, r_orph in orphaned:
+                            try:
+                                r_orph.span.set_status(
+                                    StatusCode.ERROR,
+                                    description=f"Orphaned span closed due to parent run failure: {error}",
+                                )
+                                r_orph.span.record_exception(error)
+                            finally:
+                                try:
+                                    r_orph.span.end()
+                                finally:
+                                    self._record_completed_context(k_orph, r_orph)
+                                    if r_orph.token is not None:
+                                        try:
+                                            context.detach(r_orph.token)
+                                        except Exception:
+                                            pass
+                finally:
                     try:
-                        context.detach(record.token)
-                    except Exception:
-                        pass
+                        record.span.end()
+                    finally:
+                        self._record_completed_context(run_key, record)
+                        if record.token is not None:
+                            try:
+                                context.detach(record.token)
+                            except Exception:
+                                pass
         except Exception as e:
             logger.debug("Error in AgentLoupeCallbackHandler.on_chain_error: %s", e)
 
@@ -325,6 +488,8 @@ class AgentLoupeCallbackHandler(BaseCallbackHandler):
         metadata: dict[str, Any] | None = None,
         **kwargs: Any,
     ) -> None:
+        span = None
+        token = None
         try:
             run_key = str(run_id)
             parent_key = str(parent_run_id) if parent_run_id is not None else None
@@ -354,26 +519,25 @@ class AgentLoupeCallbackHandler(BaseCallbackHandler):
             span_name = kwargs.get("name") or model_name or "llm"
 
             with self._lock:
-                parent_record = self._runs.get(parent_key) if parent_key else None
-                if parent_record is not None:
-                    parent_ctx = parent_record.context
-                    root_run_id = parent_record.root_run_id
-                else:
-                    parent_ctx = None
+                if parent_key is not None:
+                    self._parent_map[run_key] = parent_key
+
+                parent_ctx, root_run_id = self._resolve_parent_context(parent_key)
+                if root_run_id is None:
                     root_run_id = parent_key or run_key
 
                 if parent_ctx is not None:
                     span = self.tracer.start_span(span_name, context=parent_ctx)
                     span_ctx = trace.set_span_in_context(span, parent_ctx)
                 else:
-                    span = self.tracer.start_span(span_name)
-                    span_ctx = trace.set_span_in_context(span)
+                    root_ctx = trace.set_span_in_context(trace.INVALID_SPAN, context.Context())
+                    span = self.tracer.start_span(span_name, context=root_ctx)
+                    span_ctx = trace.set_span_in_context(span, root_ctx)
 
-                token = None
                 try:
                     token = context.attach(span_ctx)
                 except Exception:
-                    pass
+                    token = None
 
                 span.set_attribute(GEN_AI_SYSTEM, system)
                 span.set_attribute(GEN_AI_REQUEST_MODEL, model_name)
@@ -406,15 +570,106 @@ class AgentLoupeCallbackHandler(BaseCallbackHandler):
                         span.set_attribute("agentloupe.messages", content_str)
                         span.add_event(GEN_AI_CONTENT_PROMPT, {"content": content_str})
 
+                now = time.perf_counter()
                 self._runs[run_key] = _RunSpanRecord(
                     span=span,
                     context=span_ctx,
                     parent_run_id=parent_key,
                     token=token,
                     root_run_id=root_run_id,
+                    start_time=now,
+                    last_batch_time=now,
                 )
         except Exception as e:
+            if span is not None:
+                try:
+                    span.set_status(StatusCode.ERROR, description=str(e))
+                    span.record_exception(e)
+                finally:
+                    span.end()
+            if token is not None:
+                try:
+                    context.detach(token)
+                except Exception:
+                    pass
             logger.debug("Error in AgentLoupeCallbackHandler._handle_llm_start: %s", e)
+
+    def on_llm_new_token(
+        self,
+        token: str,
+        *,
+        chunk: Any | None = None,
+        run_id: UUID,
+        parent_run_id: UUID | None = None,
+        **kwargs: Any,
+    ) -> None:
+        """Invoked when an LLM emits a new streaming chunk/token.
+
+        - On token #1: emits a `gen_ai.content.first_chunk` span event recording TTFT.
+        - Buffers chunks and emits progress events (`gen_ai.content.chunk_progress`) every 50 tokens or 500 ms.
+        - Exactly ONE span is maintained for the streaming LLM call (never creates a span per token).
+        """
+        try:
+            run_key = str(run_id)
+            with self._lock:
+                record = self._runs.get(run_key)
+                if record is None:
+                    return
+
+                record.token_count += 1
+                token_text = token
+                if not token_text and chunk is not None:
+                    if hasattr(chunk, "text") and chunk.text:
+                        token_text = str(chunk.text)
+                    elif hasattr(chunk, "message") and hasattr(chunk.message, "content"):
+                        token_text = str(chunk.message.content)
+
+                record.stream_chunks.append(token_text or "")
+                now = time.perf_counter()
+
+                # 1. On token #1: emit gen_ai.content.first_chunk with TTFT
+                if record.token_count == 1:
+                    record.first_token_time = now
+                    ttft_seconds = now - record.start_time
+                    ttft_ms = round(ttft_seconds * 1000.0, 3)
+
+                    record.span.set_attribute(GEN_AI_RESPONSE_TIME_TO_FIRST_TOKEN_MS, ttft_ms)
+                    record.span.set_attribute(AGENTLOUPE_TTFT_MS, ttft_ms)
+
+                    event_attrs: dict[str, Any] = {
+                        GEN_AI_RESPONSE_TIME_TO_FIRST_TOKEN_MS: ttft_ms,
+                        "token_index": 1,
+                    }
+                    if self.capture_payloads and token_text:
+                        event_attrs["content"] = _serialize_and_truncate(token_text)
+
+                    record.span.add_event(GEN_AI_CONTENT_FIRST_CHUNK, event_attrs)
+                    record.last_batch_time = now
+                    record.last_batch_token_index = 1
+                    return
+
+                # 2. Progress events: every 50 tokens or 500 ms (0.5 s)
+                tokens_since_batch = record.token_count - record.last_batch_token_index
+                time_since_batch = now - record.last_batch_time
+
+                if tokens_since_batch >= 50 or (time_since_batch >= 0.5 and tokens_since_batch > 0):
+                    elapsed_ms = round((now - record.start_time) * 1000.0, 3)
+                    batch_tokens = record.stream_chunks[record.last_batch_token_index : record.token_count]
+                    batch_text = "".join(batch_tokens)
+
+                    event_attrs = {
+                        "token_count": record.token_count,
+                        "batch_size": tokens_since_batch,
+                        "elapsed_ms": elapsed_ms,
+                    }
+                    if self.capture_payloads and batch_text:
+                        event_attrs["content"] = _serialize_and_truncate(batch_text)
+
+                    record.span.add_event(GEN_AI_CONTENT_CHUNK_PROGRESS, event_attrs)
+                    record.last_batch_time = now
+                    record.last_batch_token_index = record.token_count
+        except Exception as e:
+            logger.debug("Error in AgentLoupeCallbackHandler.on_llm_new_token: %s", e)
 
     def on_llm_end(
         self,
@@ -432,52 +687,79 @@ class AgentLoupeCallbackHandler(BaseCallbackHandler):
                 record = self._runs.pop(run_key, None)
 
             if record is not None:
-                if response is not None:
-                    llm_output = getattr(response, "llm_output", None)
-                    if isinstance(llm_output, dict):
-                        usage = llm_output.get("token_usage") or llm_output.get("usage")
-                        if isinstance(usage, dict):
-                            in_tok = usage.get("prompt_tokens") or usage.get("input_tokens")
-                            out_tok = usage.get("completion_tokens") or usage.get("output_tokens")
-                            tot_tok = usage.get("total_tokens")
-                            if in_tok is not None:
-                                try:
-                                    record.span.set_attribute(GEN_AI_USAGE_INPUT_TOKENS, int(in_tok))
-                                except (ValueError, TypeError):
-                                    pass
-                            if out_tok is not None:
-                                try:
-                                    record.span.set_attribute(GEN_AI_USAGE_OUTPUT_TOKENS, int(out_tok))
-                                except (ValueError, TypeError):
-                                    pass
-                            if tot_tok is not None:
-                                try:
-                                    record.span.set_attribute(GEN_AI_USAGE_TOTAL_TOKENS, int(tot_tok))
-                                except (ValueError, TypeError):
-                                    pass
+                try:
+                    in_tok = None
+                    out_tok = None
+                    tot_tok = None
+                    texts: list[str] = []
 
-                    if self.capture_payloads:
+                    if response is not None:
+                        llm_output = getattr(response, "llm_output", None)
+                        if isinstance(llm_output, dict):
+                            usage = llm_output.get("token_usage") or llm_output.get("usage")
+                            if isinstance(usage, dict):
+                                in_tok = usage.get("prompt_tokens") or usage.get("input_tokens")
+                                out_tok = usage.get("completion_tokens") or usage.get("output_tokens")
+                                tot_tok = usage.get("total_tokens")
+
                         generations = getattr(response, "generations", None)
                         if generations:
-                            texts = []
                             for gen_list in generations:
                                 for gen in gen_list:
-                                    if hasattr(gen, "text"):
+                                    if hasattr(gen, "text") and gen.text:
                                         texts.append(gen.text)
-                                    elif hasattr(gen, "message") and hasattr(gen.message, "content"):
+                                    elif hasattr(gen, "message") and hasattr(gen.message, "content") and gen.message.content:
                                         texts.append(str(gen.message.content))
-                            if texts:
-                                completion_str = _serialize_and_truncate(texts)
-                                record.span.set_attribute("agentloupe.completion", completion_str)
-                                record.span.add_event(GEN_AI_CONTENT_COMPLETION, {"content": completion_str})
 
-                record.span.set_status(StatusCode.OK)
-                record.span.end()
-                if record.token is not None:
+                    # If streaming occurred, ensure output token totals and aggregated completion text
+                    if record.token_count > 0:
+                        if out_tok is None:
+                            out_tok = record.token_count
+                        if tot_tok is None:
+                            tot_tok = (int(in_tok) if in_tok is not None else 0) + record.token_count
+                        record.span.set_attribute("agentloupe.output_tokens", record.token_count)
+
+                        if record.first_token_time is not None:
+                            ttft_ms = round((record.first_token_time - record.start_time) * 1000.0, 3)
+                            record.span.set_attribute(GEN_AI_RESPONSE_TIME_TO_FIRST_TOKEN_MS, ttft_ms)
+                            record.span.set_attribute(AGENTLOUPE_TTFT_MS, ttft_ms)
+
+                    if in_tok is not None:
+                        try:
+                            record.span.set_attribute(GEN_AI_USAGE_INPUT_TOKENS, int(in_tok))
+                        except (ValueError, TypeError):
+                            pass
+                    if out_tok is not None:
+                        try:
+                            record.span.set_attribute(GEN_AI_USAGE_OUTPUT_TOKENS, int(out_tok))
+                        except (ValueError, TypeError):
+                            pass
+                    if tot_tok is not None:
+                        try:
+                            record.span.set_attribute(GEN_AI_USAGE_TOTAL_TOKENS, int(tot_tok))
+                        except (ValueError, TypeError):
+                            pass
+
+                    # Aggregated completion text
+                    if not texts and record.stream_chunks:
+                        texts = ["".join(record.stream_chunks)]
+
+                    if self.capture_payloads and texts:
+                        completion_str = _serialize_and_truncate(texts)
+                        record.span.set_attribute("agentloupe.completion", completion_str)
+                        record.span.add_event(GEN_AI_CONTENT_COMPLETION, {"content": completion_str})
+
+                    record.span.set_status(StatusCode.OK)
+                finally:
                     try:
-                        context.detach(record.token)
-                    except Exception:
-                        pass
+                        record.span.end()
+                    finally:
+                        self._record_completed_context(run_key, record)
+                        if record.token is not None:
+                            try:
+                                context.detach(record.token)
+                            except Exception:
+                                pass
         except Exception as e:
             logger.debug("Error in AgentLoupeCallbackHandler.on_llm_end: %s", e)
 
@@ -497,14 +779,19 @@ class AgentLoupeCallbackHandler(BaseCallbackHandler):
                 record = self._runs.pop(run_key, None)
 
             if record is not None:
-                record.span.set_status(StatusCode.ERROR, description=str(error))
-                record.span.record_exception(error)
-                record.span.end()
-                if record.token is not None:
+                try:
+                    record.span.set_status(StatusCode.ERROR, description=str(error))
+                    record.span.record_exception(error)
+                finally:
                     try:
-                        context.detach(record.token)
-                    except Exception:
-                        pass
+                        record.span.end()
+                    finally:
+                        self._record_completed_context(run_key, record)
+                        if record.token is not None:
+                            try:
+                                context.detach(record.token)
+                            except Exception:
+                                pass
         except Exception as e:
             logger.debug("Error in AgentLoupeCallbackHandler.on_llm_error: %s", e)
 
@@ -521,6 +808,8 @@ class AgentLoupeCallbackHandler(BaseCallbackHandler):
         **kwargs: Any,
     ) -> None:
         """Invoked when a tool begins running."""
+        span = None
+        token = None
         try:
             run_key = str(run_id)
             parent_key = str(parent_run_id) if parent_run_id is not None else None
@@ -534,26 +823,25 @@ class AgentLoupeCallbackHandler(BaseCallbackHandler):
             span_name = tool_name
 
             with self._lock:
-                parent_record = self._runs.get(parent_key) if parent_key else None
-                if parent_record is not None:
-                    parent_ctx = parent_record.context
-                    root_run_id = parent_record.root_run_id
-                else:
-                    parent_ctx = None
+                if parent_key is not None:
+                    self._parent_map[run_key] = parent_key
+
+                parent_ctx, root_run_id = self._resolve_parent_context(parent_key)
+                if root_run_id is None:
                     root_run_id = parent_key or run_key
 
                 if parent_ctx is not None:
                     span = self.tracer.start_span(span_name, context=parent_ctx)
                     span_ctx = trace.set_span_in_context(span, parent_ctx)
                 else:
-                    span = self.tracer.start_span(span_name)
-                    span_ctx = trace.set_span_in_context(span)
+                    root_ctx = trace.set_span_in_context(trace.INVALID_SPAN, context.Context())
+                    span = self.tracer.start_span(span_name, context=root_ctx)
+                    span_ctx = trace.set_span_in_context(span, root_ctx)
 
-                token = None
                 try:
                     token = context.attach(span_ctx)
                 except Exception:
-                    pass
+                    token = None
 
                 span.set_attribute(GEN_AI_SYSTEM, GenAiSystem.LANGGRAPH.value)
                 span.set_attribute(GEN_AI_OPERATION_NAME, GenAiOperationName.EXECUTE_TOOL.value)
@@ -572,6 +860,17 @@ class AgentLoupeCallbackHandler(BaseCallbackHandler):
                     root_run_id=root_run_id,
                 )
         except Exception as e:
+            if span is not None:
+                try:
+                    span.set_status(StatusCode.ERROR, description=str(e))
+                    span.record_exception(e)
+                finally:
+                    span.end()
+            if token is not None:
+                try:
+                    context.detach(token)
+                except Exception:
+                    pass
             logger.debug("Error in AgentLoupeCallbackHandler.on_tool_start: %s", e)
 
     def on_tool_end(
@@ -589,15 +888,20 @@ class AgentLoupeCallbackHandler(BaseCallbackHandler):
                 record = self._runs.pop(run_key, None)
 
             if record is not None:
-                if self.capture_payloads and output is not None:
-                    record.span.set_attribute("agentloupe.output", _serialize_and_truncate(output))
-                record.span.set_status(StatusCode.OK)
-                record.span.end()
-                if record.token is not None:
+                try:
+                    if self.capture_payloads and output is not None:
+                        record.span.set_attribute("agentloupe.output", _serialize_and_truncate(output))
+                    record.span.set_status(StatusCode.OK)
+                finally:
                     try:
-                        context.detach(record.token)
-                    except Exception:
-                        pass
+                        record.span.end()
+                    finally:
+                        self._record_completed_context(run_key, record)
+                        if record.token is not None:
+                            try:
+                                context.detach(record.token)
+                            except Exception:
+                                pass
         except Exception as e:
             logger.debug("Error in AgentLoupeCallbackHandler.on_tool_end: %s", e)
 
@@ -616,14 +920,19 @@ class AgentLoupeCallbackHandler(BaseCallbackHandler):
                 record = self._runs.pop(run_key, None)
 
             if record is not None:
-                record.span.set_status(StatusCode.ERROR, description=str(error))
-                record.span.record_exception(error)
-                record.span.end()
-                if record.token is not None:
+                try:
+                    record.span.set_status(StatusCode.ERROR, description=str(error))
+                    record.span.record_exception(error)
+                finally:
                     try:
-                        context.detach(record.token)
-                    except Exception:
-                        pass
+                        record.span.end()
+                    finally:
+                        self._record_completed_context(run_key, record)
+                        if record.token is not None:
+                            try:
+                                context.detach(record.token)
+                            except Exception:
+                                pass
         except Exception as e:
             logger.debug("Error in AgentLoupeCallbackHandler.on_tool_error: %s", e)
 

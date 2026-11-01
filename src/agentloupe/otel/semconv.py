@@ -31,6 +31,12 @@ GEN_AI_CONTENT_PROMPT = "gen_ai.content.prompt"
 GEN_AI_CONTENT_COMPLETION = "gen_ai.content.completion"
 GEN_AI_CONTENT_FIRST_CHUNK = "gen_ai.content.first_chunk"
 GEN_AI_CONTENT_CHUNK = "gen_ai.content.chunk"
+GEN_AI_CONTENT_CHUNK_PROGRESS = "gen_ai.content.chunk_progress"
+GEN_AI_CONTENT_BATCH = "gen_ai.content.batch"
+
+# Response & Timing Keys
+GEN_AI_RESPONSE_TIME_TO_FIRST_TOKEN_MS = "gen_ai.response.time_to_first_token_ms"
+AGENTLOUPE_TTFT_MS = "agentloupe.ttft_ms"
 
 # AgentLoupe Internal / Extended Semantic Keys
 AGENTLOUPE_RUN_ID = "agentloupe.run_id"
