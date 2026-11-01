@@ -72,6 +72,24 @@ export const UsageCounter: React.FC = () => {
         return 'provider-badge-anthropic';
       case 'google':
         return 'provider-badge-google';
+      case 'deepseek':
+        return 'provider-badge-deepseek';
+      case 'meta':
+        return 'provider-badge-meta';
+      case 'mistral':
+        return 'provider-badge-mistral';
+      case 'qwen':
+        return 'provider-badge-qwen';
+      case 'xai':
+        return 'provider-badge-xai';
+      case 'amazon':
+        return 'provider-badge-amazon';
+      case 'microsoft':
+        return 'provider-badge-microsoft';
+      case 'cohere':
+        return 'provider-badge-cohere';
+      case 'perplexity':
+        return 'provider-badge-perplexity';
       default:
         return 'provider-badge-other';
     }

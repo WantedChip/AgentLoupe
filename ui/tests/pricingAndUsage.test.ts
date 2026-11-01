@@ -29,6 +29,22 @@ assert.equal(PRICING_TABLE['gpt-4o'].provider, 'openai');
 assert.equal(PRICING_TABLE['gpt-4o'].inputPerMillionUsd, 2.50);
 assert.equal(PRICING_TABLE['gpt-4o'].outputPerMillionUsd, 10.00);
 
+assert.ok(PRICING_TABLE['gpt-4.5']);
+assert.equal(PRICING_TABLE['gpt-4.5'].provider, 'openai');
+assert.equal(PRICING_TABLE['gpt-4.5'].inputPerMillionUsd, 75.00);
+assert.equal(PRICING_TABLE['gpt-4.5'].outputPerMillionUsd, 150.00);
+
+assert.ok(PRICING_TABLE['o3']);
+assert.equal(PRICING_TABLE['o3'].provider, 'openai');
+assert.equal(PRICING_TABLE['o3'].inputPerMillionUsd, 2.00);
+assert.equal(PRICING_TABLE['o3'].outputPerMillionUsd, 8.00);
+
+assert.ok(PRICING_TABLE['o3-pro']);
+assert.equal(PRICING_TABLE['o3-pro'].inputPerMillionUsd, 20.00);
+
+assert.ok(PRICING_TABLE['o4-mini']);
+assert.equal(PRICING_TABLE['o4-mini'].inputPerMillionUsd, 1.10);
+
 assert.ok(PRICING_TABLE['gpt-4o-mini']);
 assert.equal(PRICING_TABLE['gpt-4o-mini'].inputPerMillionUsd, 0.15);
 assert.equal(PRICING_TABLE['gpt-4o-mini'].outputPerMillionUsd, 0.60);
@@ -41,6 +57,11 @@ assert.ok(PRICING_TABLE['o3-mini']);
 assert.equal(PRICING_TABLE['o3-mini'].inputPerMillionUsd, 1.10);
 
 // Anthropic
+assert.ok(PRICING_TABLE['claude-3-7-sonnet']);
+assert.equal(PRICING_TABLE['claude-3-7-sonnet'].provider, 'anthropic');
+assert.equal(PRICING_TABLE['claude-3-7-sonnet'].inputPerMillionUsd, 3.00);
+assert.equal(PRICING_TABLE['claude-3-7-sonnet'].outputPerMillionUsd, 15.00);
+
 assert.ok(PRICING_TABLE['claude-3-5-sonnet']);
 assert.equal(PRICING_TABLE['claude-3-5-sonnet'].provider, 'anthropic');
 assert.equal(PRICING_TABLE['claude-3-5-sonnet'].inputPerMillionUsd, 3.00);
@@ -55,6 +76,15 @@ assert.equal(PRICING_TABLE['claude-3-opus'].inputPerMillionUsd, 15.00);
 assert.equal(PRICING_TABLE['claude-3-opus'].outputPerMillionUsd, 75.00);
 
 // Google
+assert.ok(PRICING_TABLE['gemini-2.5-pro']);
+assert.equal(PRICING_TABLE['gemini-2.5-pro'].provider, 'google');
+assert.equal(PRICING_TABLE['gemini-2.5-pro'].inputPerMillionUsd, 1.25);
+assert.equal(PRICING_TABLE['gemini-2.5-pro'].outputPerMillionUsd, 10.00);
+
+assert.ok(PRICING_TABLE['gemini-2.5-flash']);
+assert.equal(PRICING_TABLE['gemini-2.5-flash'].inputPerMillionUsd, 0.30);
+assert.equal(PRICING_TABLE['gemini-2.5-flash'].outputPerMillionUsd, 2.50);
+
 assert.ok(PRICING_TABLE['gemini-1.5-pro']);
 assert.equal(PRICING_TABLE['gemini-1.5-pro'].provider, 'google');
 assert.equal(PRICING_TABLE['gemini-1.5-pro'].inputPerMillionUsd, 1.25);
@@ -68,6 +98,19 @@ assert.ok(PRICING_TABLE['gemini-2.0-flash']);
 assert.equal(PRICING_TABLE['gemini-2.0-flash'].inputPerMillionUsd, 0.10);
 assert.equal(PRICING_TABLE['gemini-2.0-flash'].outputPerMillionUsd, 0.40);
 
+// DeepSeek & Open-Source
+assert.ok(PRICING_TABLE['deepseek-chat']);
+assert.equal(PRICING_TABLE['deepseek-chat'].provider, 'deepseek');
+assert.equal(PRICING_TABLE['deepseek-reasoner'].provider, 'deepseek');
+assert.equal(PRICING_TABLE['llama-3.3-70b'].provider, 'meta');
+assert.equal(PRICING_TABLE['mistral-large-4'].provider, 'mistral');
+assert.equal(PRICING_TABLE['qwen-2.5-coder-32b'].provider, 'qwen');
+assert.equal(PRICING_TABLE['grok-3'].provider, 'xai');
+assert.equal(PRICING_TABLE['amazon-nova-pro'].provider, 'amazon');
+assert.equal(PRICING_TABLE['phi-4'].provider, 'microsoft');
+assert.equal(PRICING_TABLE['command-r-plus'].provider, 'cohere');
+assert.equal(PRICING_TABLE['sonar-pro'].provider, 'perplexity');
+
 console.log('✅ Passed Test 1\n');
 
 // ---------------------------------------------------------------------------
@@ -77,12 +120,23 @@ console.log('Test 2: Model name normalization');
 
 // Provider prefix removal
 assert.equal(normalizeModelName('anthropic/claude-3-5-sonnet-20241022'), 'claude-3-5-sonnet');
+assert.equal(normalizeModelName('anthropic/claude-3-7-sonnet-20250219'), 'claude-3-7-sonnet');
 assert.equal(normalizeModelName('openai/gpt-4o-2024-08-06'), 'gpt-4o');
+assert.equal(normalizeModelName('openai/o3'), 'o3');
+assert.equal(normalizeModelName('openai/gpt-4.5-preview'), 'gpt-4.5');
 assert.equal(normalizeModelName('models/gemini-1.5-flash-002'), 'gemini-1.5-flash');
+assert.equal(normalizeModelName('models/gemini-2.5-pro-preview'), 'gemini-2.5-pro');
+assert.equal(normalizeModelName('meta-llama/llama-3.3-70b-instruct'), 'llama-3.3-70b');
+assert.equal(normalizeModelName('mistralai/mistral-large-2411'), 'mistral-large-2411');
+assert.equal(normalizeModelName('qwen/qwen-2.5-coder-32b-instruct'), 'qwen-2.5-coder-32b');
+assert.equal(normalizeModelName('xai/grok-3'), 'grok-3');
+assert.equal(normalizeModelName('amazon/nova-pro'), 'amazon-nova-pro');
 assert.equal(normalizeModelName('azure:gpt-4-turbo'), 'gpt-4-turbo');
 assert.equal(normalizeModelName('openrouter/anthropic/claude-3.5-haiku'), 'claude-3-5-haiku');
+assert.equal(normalizeModelName('us.anthropic.claude-3-5-sonnet-20241022-v2:0'), 'claude-3-5-sonnet');
 
 // Dot notation aliases
+assert.equal(normalizeModelName('claude-3.7-sonnet'), 'claude-3-7-sonnet');
 assert.equal(normalizeModelName('claude-3.5-sonnet'), 'claude-3-5-sonnet');
 assert.equal(normalizeModelName('claude-3.5-haiku'), 'claude-3-5-haiku');
 
@@ -127,6 +181,34 @@ const claudeEst = estimateCost('claude-3.5-sonnet', 1_000, 2_000);
 assert.equal(claudeEst.isKnown, true);
 assert.ok(claudeEst.costUsd !== null);
 assert.ok(Math.abs(claudeEst.costUsd - 0.033) < 0.000001);
+
+// Known model: Claude 3.7 Sonnet (10,000 in, 5,000 out)
+// in: 10,000 / 1M * $3.00 = $0.030
+// out: 5,000 / 1M * $15.00 = $0.075
+// total: $0.105
+const claude37Est = estimateCost('anthropic/claude-3-7-sonnet-20250219', 10_000, 5_000);
+assert.equal(claude37Est.isKnown, true);
+assert.equal(claude37Est.normalizedModel, 'claude-3-7-sonnet');
+assert.ok(claude37Est.costUsd !== null);
+assert.ok(Math.abs(claude37Est.costUsd - 0.105) < 0.000001);
+
+// Known model: OpenAI o3 (20,000 in, 5,000 out)
+// in: 20,000 / 1M * $2.00 = $0.040
+// out: 5,000 / 1M * $8.00 = $0.040
+// total: $0.080
+const o3Est = estimateCost('o3', 20_000, 5_000);
+assert.equal(o3Est.isKnown, true);
+assert.ok(o3Est.costUsd !== null);
+assert.ok(Math.abs(o3Est.costUsd - 0.080) < 0.000001);
+
+// Known model: DeepSeek R1 (100,000 in, 10,000 out)
+// in: 100,000 / 1M * $0.55 = $0.055
+// out: 10,000 / 1M * $2.19 = $0.0219
+// total: $0.0769
+const r1Est = estimateCost('deepseek-r1', 100_000, 10_000);
+assert.equal(r1Est.isKnown, true);
+assert.ok(r1Est.costUsd !== null);
+assert.ok(Math.abs(r1Est.costUsd - 0.0769) < 0.000001);
 
 // Unknown model fallback
 const unknownEst = estimateCost('unlisted-model-v1', 5_000, 1_000);

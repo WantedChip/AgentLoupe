@@ -5,13 +5,14 @@ import {
   estimateCost,
   normalizeModelName,
   PRICING_TABLE,
+  ModelProvider,
 } from '../lib/pricing';
 
 export interface ModelUsageStats {
   model: string;
   normalizedModel: string;
   displayName: string;
-  provider: 'openai' | 'anthropic' | 'google' | 'other';
+  provider: ModelProvider | string;
   calls: number;
   inputTokens: number;
   outputTokens: number;
