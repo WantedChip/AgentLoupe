@@ -4416,3 +4416,297 @@ body {
   opacity: 0.45;
   cursor: not-allowed;
 }
+
+/* ==========================================================================
+   v0.4.4 Decision Rationale & Anomaly Flags UI Styles
+   ========================================================================== */
+
+/* Timeline Row Surfacing */
+.timeline-row-warning {
+  border-left: 2px solid #f59e0b !important;
+}
+
+.timeline-row-critical {
+  border-left: 2px solid #f43f5e !important;
+}
+
+.timeline-rationale-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.15rem;
+  background: rgba(168, 85, 247, 0.15);
+  border: 1px solid rgba(168, 85, 247, 0.35);
+  color: #d8b4fe;
+  font-size: 0.625rem;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+  padding: 0.1rem 0.35rem;
+  border-radius: 3px;
+  cursor: default;
+  margin-left: 0.25rem;
+}
+
+.timeline-anomaly-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.15rem;
+  font-size: 0.625rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+  padding: 0.1rem 0.35rem;
+  border-radius: 3px;
+  cursor: default;
+  margin-left: 0.25rem;
+}
+
+.timeline-anomaly-tag.anomaly-warning {
+  background: rgba(245, 158, 11, 0.18);
+  border: 1px solid rgba(245, 158, 11, 0.45);
+  color: #fbbf24;
+}
+
+.timeline-anomaly-tag.anomaly-critical {
+  background: rgba(244, 63, 94, 0.22);
+  border: 1px solid rgba(244, 63, 94, 0.55);
+  color: #fda4af;
+  animation: anomalyTagPulse 2s infinite ease-in-out;
+}
+
+@keyframes anomalyTagPulse {
+  0%, 100% {
+    box-shadow: 0 0 0 0 rgba(244, 63, 94, 0);
+  }
+  50% {
+    box-shadow: 0 0 8px 1px rgba(244, 63, 94, 0.4);
+  }
+}
+
+.anomaly-counter-sub {
+  font-size: 0.55rem;
+  opacity: 0.85;
+}
+
+/* Graph Node Card Surfacing */
+.graph-node-card.node-anomaly-warning {
+  border-color: #f59e0b !important;
+  box-shadow: 0 0 10px rgba(245, 158, 11, 0.25) !important;
+}
+
+.graph-node-card.node-anomaly-critical {
+  border-color: #f43f5e !important;
+  box-shadow: 0 0 14px rgba(244, 63, 94, 0.4) !important;
+  animation: nodeCriticalGlow 2s infinite ease-in-out;
+}
+
+@keyframes nodeCriticalGlow {
+  0%, 100% {
+    box-shadow: 0 0 8px rgba(244, 63, 94, 0.3);
+  }
+  50% {
+    box-shadow: 0 0 18px rgba(244, 63, 94, 0.65);
+  }
+}
+
+.node-rationale-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 18px;
+  background: rgba(168, 85, 247, 0.2);
+  border: 1px solid rgba(168, 85, 247, 0.4);
+  color: #c084fc;
+  border-radius: 50%;
+}
+
+.node-anomaly-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.15rem;
+  padding: 0.1rem 0.35rem;
+  border-radius: 4px;
+  font-size: 0.65rem;
+  font-weight: 700;
+  text-transform: uppercase;
+}
+
+.node-anomaly-badge.anomaly-warning {
+  background: rgba(245, 158, 11, 0.2);
+  border: 1px solid rgba(245, 158, 11, 0.45);
+  color: #fbbf24;
+}
+
+.node-anomaly-badge.anomaly-critical {
+  background: rgba(244, 63, 94, 0.25);
+  border: 1px solid rgba(244, 63, 94, 0.55);
+  color: #fda4af;
+}
+
+/* State Inspector: Decision Rationale Section */
+.inspector-rationale-section {
+  background: linear-gradient(135deg, rgba(168, 85, 247, 0.08) 0%, rgba(99, 102, 241, 0.04) 100%);
+  border: 1px solid rgba(168, 85, 247, 0.28);
+  border-radius: 6px;
+  padding: 0.75rem 0.85rem;
+  margin: 0.75rem 0 0.5rem 0;
+}
+
+.inspector-rationale-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 0.45rem;
+}
+
+.rationale-header-title {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+}
+
+.rationale-compass-icon {
+  color: #c084fc;
+}
+
+.rationale-title-text {
+  font-size: 0.725rem;
+  font-weight: 600;
+  color: #e2e8f0;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.rationale-header-pills {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+}
+
+.rationale-edge-badge {
+  background: rgba(16, 185, 129, 0.15);
+  color: #6ee7b7;
+  border: 1px solid rgba(16, 185, 129, 0.35);
+  border-radius: 4px;
+  font-size: 0.7rem;
+  font-weight: 600;
+  padding: 0.12rem 0.45rem;
+  display: inline-flex;
+  align-items: center;
+}
+
+.rationale-confidence-pill {
+  background: rgba(255, 255, 255, 0.07);
+  color: #cbd5e1;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: 4px;
+  font-size: 0.65rem;
+  padding: 0.12rem 0.4rem;
+}
+
+.inspector-rationale-body {
+  margin-top: 0.25rem;
+}
+
+.rationale-text {
+  font-size: 0.8125rem;
+  line-height: 1.45;
+  color: #f1f5f9;
+  margin: 0;
+  word-break: break-word;
+}
+
+/* State Inspector: Anomaly Flags Section */
+.inspector-anomalies-section {
+  margin: 0.75rem 0 0.5rem 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+}
+
+.inspector-anomalies-header {
+  display: flex;
+  align-items: center;
+  font-size: 0.725rem;
+  font-weight: 600;
+  color: #f59e0b;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  gap: 0.4rem;
+}
+
+.anomalies-alert-icon {
+  color: #f59e0b;
+}
+
+.inspector-anomalies-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+}
+
+.anomaly-flag-card {
+  border-radius: 6px;
+  padding: 0.6rem 0.75rem;
+  font-size: 0.75rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.3rem;
+}
+
+.anomaly-card-warning {
+  background: rgba(245, 158, 11, 0.09);
+  border: 1px solid rgba(245, 158, 11, 0.3);
+}
+
+.anomaly-card-critical {
+  background: rgba(244, 63, 94, 0.12);
+  border: 1px solid rgba(244, 63, 94, 0.4);
+}
+
+.anomaly-card-top {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+}
+
+.anomaly-severity-badge {
+  font-size: 0.625rem;
+  font-weight: 700;
+  border-radius: 3px;
+  padding: 0.1rem 0.35rem;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+}
+
+.anomaly-severity-badge.severity-warning {
+  background: rgba(245, 158, 11, 0.25);
+  color: #fbbf24;
+}
+
+.anomaly-severity-badge.severity-critical {
+  background: rgba(244, 63, 94, 0.3);
+  color: #fda4af;
+}
+
+.anomaly-type-badge {
+  font-size: 0.725rem;
+  font-weight: 600;
+  color: #f8fafc;
+}
+
+.anomaly-node-pill {
+  background: rgba(255, 255, 255, 0.06);
+  color: #94a3b8;
+  padding: 0.05rem 0.3rem;
+  border-radius: 3px;
+  font-size: 0.65rem;
+}
+
+.anomaly-detail-text {
+  color: #cbd5e1;
+  font-size: 0.75rem;
+  line-height: 1.4;
+}
+

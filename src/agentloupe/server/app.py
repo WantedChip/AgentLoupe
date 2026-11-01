@@ -1142,6 +1142,34 @@ def create_app(
         cfg = get_anomaly_config()
         return cfg.to_dict()
 
+    @app.get("/api/runs/{run_id}/rationales")
+    async def get_run_rationales_endpoint(
+        run_id: str,
+    ) -> list[dict[str, Any]]:
+        """Retrieve all decision rationale records for a given run_id."""
+        from agentloupe.storage.db import get_decision_rationales_for_run
+
+        state.record_activity()
+        records = get_decision_rationales_for_run(run_id, db_path=state.db_path)
+        return [r.to_dict() if hasattr(r, "to_dict") else dict(r) for r in records]
+
+    @app.get("/api/spans/{span_id}/details")
+    @app.get("/api/spans/{span_id}")
+    async def get_span_details_endpoint(
+        span_id: str,
+    ) -> dict[str, Any]:
+        """Retrieve full details for a span including attached rationale and anomalies."""
+        from agentloupe.storage.db import get_span_details
+
+        state.record_activity()
+        details = get_span_details(span_id, db_path=state.db_path)
+        if details is None:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail=f"Span '{span_id}' not found",
+            )
+        return details
+
     # Mount frontend static distribution if built
     ui_dist_candidates = [
         os.environ.get("AGENTLOUPE_UI_DIST"),

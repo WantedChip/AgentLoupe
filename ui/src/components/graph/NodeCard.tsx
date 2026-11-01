@@ -1,8 +1,17 @@
-import React, { memo } from 'react';
+import React, { memo, useMemo } from 'react';
 import { Handle, Position, NodeProps } from '@xyflow/react';
-import { Bot, Cpu, Wrench, GitFork, Circle, AlertCircle, Clock } from 'lucide-react';
+import { Bot, Cpu, Wrench, GitFork, Circle, AlertCircle, Clock, AlertTriangle, GitBranch } from 'lucide-react';
 import { GraphNode } from './deriveGraph';
 import { SpanCategory } from '../timeline/SpanBadge';
+import { useAnomalyStore } from '../../state/anomalyStore';
+import {
+  getAnomaliesForNode,
+  getAnomaliesForSpan,
+  getHighestSeverity,
+  formatFlagTypeLabel,
+  extractRationaleFromSpan,
+  AnomalyFlag,
+} from '../../types/anomalies';
 
 export function formatNodeDuration(ms: number): string {
   if (!ms || ms < 1) return '< 1 ms';
@@ -45,11 +54,37 @@ export const NodeCardComponent: React.FC<NodeProps<GraphNode>> = ({ data, select
   const targetPosition = isHorizontal ? Position.Left : Position.Top;
   const sourcePosition = isHorizontal ? Position.Right : Position.Bottom;
 
+  const anomaliesList = useAnomalyStore((state) => state.anomalies);
+  const rationalesList = useAnomalyStore((state) => state.rationales);
+
+  const nodeAnomalies = useMemo(() => {
+    const directMatches = getAnomaliesForNode(data.id, data.label, anomaliesList);
+    const spanMatches = (data.spans || []).flatMap((s) => getAnomaliesForSpan(s, anomaliesList));
+    const merged = new Map<string, AnomalyFlag>();
+    for (const a of directMatches) merged.set(a.id, a);
+    for (const a of spanMatches) merged.set(a.id, a);
+    return Array.from(merged.values());
+  }, [data.id, data.label, data.spans, anomaliesList]);
+
+  const hasAnomaly = nodeAnomalies.length > 0;
+  const highestSeverity = getHighestSeverity(nodeAnomalies);
+
+  const nodeRationale = useMemo(() => {
+    for (const s of data.spans || []) {
+      const fromStore = rationalesList.find((r) => r.span_id === s.span_id);
+      if (fromStore) return fromStore;
+      const extracted = extractRationaleFromSpan(s);
+      if (extracted) return extracted;
+    }
+    return null;
+  }, [data.spans, rationalesList]);
+
   const cardClasses = [
     'graph-node-card',
     selected ? 'graph-node-selected' : '',
     data.isActive ? 'graph-node-active' : '',
     data.hasError ? 'graph-node-error' : '',
+    hasAnomaly ? (highestSeverity === 'critical' ? 'node-anomaly-critical' : 'node-anomaly-warning') : '',
   ]
     .filter(Boolean)
     .join(' ');
@@ -72,6 +107,31 @@ export const NodeCardComponent: React.FC<NodeProps<GraphNode>> = ({ data, select
         </div>
 
         <div className="node-card-badges">
+          {/* Decision Rationale indicator */}
+          {nodeRationale && (
+            <span
+              className="node-rationale-badge"
+              title={`Decision: ${nodeRationale.reason}${nodeRationale.selected_edge ? ` -> ${nodeRationale.selected_edge}` : ''}`}
+            >
+              <GitBranch size={11} />
+            </span>
+          )}
+
+          {/* Anomaly badge */}
+          {hasAnomaly && (
+            <span
+              className={`node-anomaly-badge anomaly-${highestSeverity || 'warning'}`}
+              title={nodeAnomalies.map((a) => `[${a.severity.toUpperCase()}] ${formatFlagTypeLabel(a.flag_type)}: ${a.detail_text}`).join('\n')}
+            >
+              <AlertTriangle size={11} style={{ marginRight: 2 }} />
+              <span>
+                {nodeAnomalies[0].flag_type === 'runaway_loop'
+                  ? `x${Math.round(nodeAnomalies[0].metric_value ?? data.callCount)}`
+                  : 'SPIKE'}
+              </span>
+            </span>
+          )}
+
           {/* Repeated execution counter badge */}
           {data.callCount > 1 && (
             <span

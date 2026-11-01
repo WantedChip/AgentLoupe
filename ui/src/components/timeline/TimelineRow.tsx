@@ -1,8 +1,25 @@
-import React from 'react';
+import React, { useMemo } from 'react';
 import { TimelineRowItem, formatDuration } from './useTimelineLayout';
 import { SpanBadge, getSpanCategory } from './SpanBadge';
-import { ChevronDown, ChevronRight, AlertCircle, Layers, HelpCircle, Activity, CircleDot } from 'lucide-react';
+import {
+  ChevronDown,
+  ChevronRight,
+  AlertCircle,
+  Layers,
+  HelpCircle,
+  Activity,
+  CircleDot,
+  AlertTriangle,
+  GitBranch,
+} from 'lucide-react';
 import { useBreakpointStore, hasBreakpoint } from '../../state/breakpointStore';
+import { useAnomalyStore } from '../../state/anomalyStore';
+import {
+  getAnomaliesForSpan,
+  getHighestSeverity,
+  formatFlagTypeLabel,
+  extractRationaleFromSpan,
+} from '../../types/anomalies';
 
 interface TimelineRowProps {
   item: TimelineRowItem;
@@ -25,6 +42,21 @@ export const TimelineRow: React.FC<TimelineRowProps> = ({
 
   const breakpoints = useBreakpointStore((state) => state.breakpoints);
   const toggleBreakpoint = useBreakpointStore((state) => state.toggleBreakpoint);
+
+  const anomaliesList = useAnomalyStore((state) => state.anomalies);
+  const rationalesList = useAnomalyStore((state) => state.rationales);
+
+  const spanAnomalies = useMemo(() => {
+    return getAnomaliesForSpan(span, anomaliesList);
+  }, [span, anomaliesList]);
+
+  const spanRationale = useMemo(() => {
+    const fromStore = rationalesList.find((r) => r.span_id === span.span_id);
+    return fromStore || extractRationaleFromSpan(span);
+  }, [span, rationalesList]);
+
+  const hasAnomaly = spanAnomalies.length > 0;
+  const highestSeverity = getHighestSeverity(spanAnomalies);
 
   const nodeName =
     (span.attributes?.['agentloupe.node.name'] as string) ||
@@ -60,13 +92,24 @@ export const TimelineRow: React.FC<TimelineRowProps> = ({
     `Status: ${span.status || 'UNSET'}`,
     model ? `Model: ${model}` : null,
     isOrphan ? 'Note: Missing parent span (rendered at root)' : null,
+    spanRationale ? `Rationale: ${spanRationale.reason}${spanRationale.selected_edge ? ` -> ${spanRationale.selected_edge}` : ''}` : null,
+    hasAnomaly ? `Anomaly (${highestSeverity?.toUpperCase()}): ${spanAnomalies.map((a) => a.detail_text).join('; ')}` : null,
   ]
     .filter(Boolean)
     .join('\n');
 
+  const rowClasses = [
+    'timeline-row',
+    isSelected ? 'timeline-row-selected' : '',
+    isError ? 'timeline-row-error' : '',
+    hasAnomaly ? (highestSeverity === 'critical' ? 'timeline-row-critical' : 'timeline-row-warning') : '',
+  ]
+    .filter(Boolean)
+    .join(' ');
+
   return (
     <div
-      className={`timeline-row ${isSelected ? 'timeline-row-selected' : ''} ${isError ? 'timeline-row-error' : ''}`}
+      className={rowClasses}
       onClick={handleRowClick}
       title={tooltipText}
     >
@@ -131,6 +174,31 @@ export const TimelineRow: React.FC<TimelineRowProps> = ({
             <span className="timeline-events-tag" title={`${eventCount} span events recorded`}>
               <Layers size={11} style={{ marginRight: 2 }} />
               {eventCount}
+            </span>
+          )}
+
+          {/* Decision Rationale Indicator */}
+          {spanRationale && (
+            <span
+              className="timeline-rationale-tag"
+              title={`Decision Rationale: ${spanRationale.reason}${spanRationale.selected_edge ? ` (-> ${spanRationale.selected_edge})` : ''}`}
+            >
+              <GitBranch size={11} style={{ marginRight: 2 }} />
+              route
+            </span>
+          )}
+
+          {/* Anomaly Badge */}
+          {hasAnomaly && (
+            <span
+              className={`timeline-anomaly-tag anomaly-${highestSeverity || 'warning'}`}
+              title={spanAnomalies.map((a) => `[${a.severity.toUpperCase()}] ${formatFlagTypeLabel(a.flag_type)}: ${a.detail_text}`).join('\n')}
+            >
+              <AlertTriangle size={11} style={{ marginRight: 2 }} />
+              <span>{spanAnomalies[0].flag_type === 'runaway_loop' ? 'LOOP' : 'SPIKE'}</span>
+              {spanAnomalies.length > 1 && (
+                <span className="anomaly-counter-sub">+{spanAnomalies.length - 1}</span>
+              )}
             </span>
           )}
 

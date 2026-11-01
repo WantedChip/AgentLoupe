@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useMemo } from 'react';
 import { Span } from '../../types/span';
 import { SpanBadge } from '../timeline/SpanBadge';
 import { formatDuration, toMs } from '../timeline/useTimelineLayout';
@@ -13,11 +13,25 @@ import {
   Hash,
   CircleDot,
   GitFork,
+  Compass,
+  ArrowRight,
+  AlertTriangle,
 } from 'lucide-react';
 import { useBreakpointStore, hasBreakpoint } from '../../state/breakpointStore';
+import { useAnomalyStore } from '../../state/anomalyStore';
+import {
+  AnomalyFlag,
+  DecisionRationale,
+  getAnomaliesForSpan,
+  formatFlagTypeLabel,
+  formatMetricDetail,
+  extractRationaleFromSpan,
+} from '../../types/anomalies';
 
 export interface SpanHeaderProps {
   span: Span;
+  rationale?: DecisionRationale | null;
+  anomalies?: AnomalyFlag[];
   onClose?: () => void;
   onCopyRawJson?: () => void;
   onFork?: (span: Span) => void;
@@ -46,12 +60,28 @@ export function formatSpanFullDate(time: number | null | undefined): string {
 
 export const SpanHeader: React.FC<SpanHeaderProps> = ({
   span,
+  rationale,
+  anomalies,
   onClose,
   onCopyRawJson,
   onFork,
 }) => {
   const [copied, setCopied] = useState(false);
   const [copiedId, setCopiedId] = useState<'span' | 'trace' | null>(null);
+
+  const anomaliesList = useAnomalyStore((state) => state.anomalies);
+  const rationalesList = useAnomalyStore((state) => state.rationales);
+
+  const activeRationale = useMemo(() => {
+    if (rationale !== undefined) return rationale;
+    const fromStore = rationalesList.find((r) => r.span_id === span.span_id);
+    return fromStore || extractRationaleFromSpan(span);
+  }, [span, rationale, rationalesList]);
+
+  const activeAnomalies = useMemo(() => {
+    if (anomalies !== undefined) return anomalies;
+    return getAnomaliesForSpan(span, anomaliesList);
+  }, [span, anomaliesList, anomalies]);
 
   const nodeName =
     (span.attributes?.['agentloupe.node.name'] as string) ||
@@ -234,6 +264,84 @@ export const SpanHeader: React.FC<SpanHeaderProps> = ({
         <div className="inspector-error-alert">
           <AlertCircle size={14} className="inspector-error-icon" />
           <div className="inspector-error-text">{span.status_message}</div>
+        </div>
+      )}
+
+      {/* Decision Rationale Section (Progressive disclosure: rendered only when present) */}
+      {activeRationale && activeRationale.reason && (
+        <div className="inspector-rationale-section">
+          <div className="inspector-rationale-header">
+            <div className="rationale-header-title">
+              <Compass size={14} className="rationale-compass-icon" />
+              <span className="rationale-title-text">Decision Rationale</span>
+            </div>
+            <div className="rationale-header-pills">
+              {activeRationale.selected_edge && (
+                <span
+                  className="rationale-edge-badge"
+                  title={`Selected Edge Route: -> ${activeRationale.selected_edge}`}
+                >
+                  <ArrowRight size={11} style={{ marginRight: 3 }} />
+                  <span>{activeRationale.selected_edge}</span>
+                </span>
+              )}
+              {activeRationale.confidence !== null && activeRationale.confidence !== undefined && (
+                <span
+                  className="rationale-confidence-pill mono"
+                  title={`Decision Confidence: ${(activeRationale.confidence * 100).toFixed(0)}%`}
+                >
+                  {activeRationale.confidence <= 1.0
+                    ? `${(activeRationale.confidence * 100).toFixed(0)}% conf`
+                    : `${activeRationale.confidence} conf`}
+                </span>
+              )}
+            </div>
+          </div>
+          <div className="inspector-rationale-body">
+            <p className="rationale-text">{activeRationale.reason}</p>
+          </div>
+        </div>
+      )}
+
+      {/* Anomaly Flags Section (Progressive disclosure: rendered only when anomalies exist) */}
+      {activeAnomalies.length > 0 && (
+        <div className="inspector-anomalies-section">
+          <div className="inspector-anomalies-header">
+            <div className="anomalies-header-title">
+              <AlertTriangle size={14} className="anomalies-alert-icon" />
+              <span>Anomaly Flags ({activeAnomalies.length})</span>
+            </div>
+          </div>
+          <div className="inspector-anomalies-list">
+            {activeAnomalies.map((flag) => {
+              const isCritical = flag.severity === 'critical';
+              return (
+                <div
+                  key={flag.id}
+                  className={`anomaly-flag-card ${
+                    isCritical ? 'anomaly-card-critical' : 'anomaly-card-warning'
+                  }`}
+                >
+                  <div className="anomaly-card-top">
+                    <span className={`anomaly-severity-badge severity-${flag.severity}`}>
+                      {flag.severity.toUpperCase()}
+                    </span>
+                    <span className="anomaly-type-badge">
+                      {formatFlagTypeLabel(flag.flag_type)}
+                    </span>
+                    {flag.node_id && (
+                      <span className="anomaly-node-pill mono" title={`Node: ${flag.node_id}`}>
+                        {flag.node_id}
+                      </span>
+                    )}
+                  </div>
+                  <div className="anomaly-detail-text">
+                    {flag.detail_text || formatMetricDetail(flag)}
+                  </div>
+                </div>
+              );
+            })}
+          </div>
         </div>
       )}
 

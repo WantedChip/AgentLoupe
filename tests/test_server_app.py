@@ -326,3 +326,115 @@ def test_invalid_payload_error(client: TestClient) -> None:
         headers={"Content-Type": "application/x-protobuf"},
     )
     assert response.status_code == 400
+
+
+def test_rationales_and_span_details_endpoints(client: TestClient, temp_db: Path) -> None:
+    """Verify GET /api/runs/{run_id}/rationales and GET /api/spans/{span_id}/details endpoints."""
+    from agentloupe.storage.db import (
+        AnomalyFlagRecord,
+        DecisionRationaleRecord,
+        insert_anomaly_flag,
+        insert_decision_rationale,
+    )
+
+    # 1. 404 for unknown span
+    res404 = client.get("/api/spans/nonexistent_span_id/details")
+    assert res404.status_code == 404
+
+    # 2. Ingest a span with rationale and anomaly flag
+    trace_id = "test_trace_123"
+    span_id = "test_span_456"
+    run_id = "test_run_789"
+
+    # Insert raw span row into DB
+    conn = get_connection(temp_db)
+    now_ms = int(time.time() * 1000)
+    conn.execute(
+        """
+        INSERT INTO spans (
+            trace_id, span_id, parent_span_id, name, kind,
+            start_time, end_time, status, status_message,
+            resource_json, attributes_json
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
+        """,
+        (
+            trace_id,
+            span_id,
+            None,
+            "router_node",
+            "INTERNAL",
+            now_ms,
+            now_ms + 150,
+            "OK",
+            None,
+            json.dumps({"service.name": "agentloupe"}),
+            json.dumps({
+                "agentloupe.run_id": run_id,
+                "agentloupe.node.name": "router_node",
+                "agentloupe.decision.reason": "Query requires urgent human specialist routing",
+                "agentloupe.decision.selected_edge": "escalate",
+                "agentloupe.decision.confidence": 0.95,
+            }),
+        ),
+    )
+    conn.commit()
+    conn.close()
+
+    # Insert decision rationale
+    insert_decision_rationale(
+        DecisionRationaleRecord(
+            span_id=span_id,
+            run_id=run_id,
+            node_name="router_node",
+            selected_edge="escalate",
+            reason="Query requires urgent human specialist routing",
+            confidence=0.95,
+            created_at=now_ms,
+        ),
+        db_path=temp_db,
+    )
+
+    # Insert anomaly flag
+    insert_anomaly_flag(
+        AnomalyFlagRecord(
+            id=f"flag_{span_id}_spike",
+            run_id=run_id,
+            span_id=span_id,
+            node_id="router_node",
+            flag_type="spike_latency",
+            severity="warning",
+            detail_text="Latency spike on router_node: 150ms is 3.2σ above baseline",
+            metric_value=150.0,
+            threshold_value=120.0,
+            created_at=now_ms,
+        ),
+        db_path=temp_db,
+    )
+
+    # Query GET /api/runs/{run_id}/rationales
+    res_rationales = client.get(f"/api/runs/{run_id}/rationales")
+    assert res_rationales.status_code == 200
+    rationales = res_rationales.json()
+    assert len(rationales) == 1
+    assert rationales[0]["span_id"] == span_id
+    assert rationales[0]["selected_edge"] == "escalate"
+    assert rationales[0]["reason"] == "Query requires urgent human specialist routing"
+    assert rationales[0]["confidence"] == 0.95
+
+    # Query GET /api/spans/{span_id}/details
+    res_details = client.get(f"/api/spans/{span_id}/details")
+    assert res_details.status_code == 200
+    details = res_details.json()
+    assert details["span_id"] == span_id
+    assert details["name"] == "router_node"
+    assert details["rationale"] is not None
+    assert details["rationale"]["selected_edge"] == "escalate"
+    assert len(details["anomalies"]) == 1
+    assert details["anomalies"][0]["flag_type"] == "spike_latency"
+    assert details["anomalies"][0]["severity"] == "warning"
+
+    # Also verify alias /api/spans/{span_id}
+    res_alias = client.get(f"/api/spans/{span_id}")
+    assert res_alias.status_code == 200
+    assert res_alias.json()["span_id"] == span_id
+

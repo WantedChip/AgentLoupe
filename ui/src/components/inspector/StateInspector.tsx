@@ -1,6 +1,7 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect } from 'react';
 import { Span } from '../../types/span';
 import { resolveSelectedSpan } from '../../state/selectionStore';
+import { useAnomalyStore } from '../../state/anomalyStore';
 import { SpanHeader, formatSpanTimestamp } from './SpanHeader';
 import { AttributeTree } from './AttributeTree';
 import { formatDuration, toMs } from '../timeline/useTimelineLayout';
@@ -43,6 +44,14 @@ export const StateInspector: React.FC<StateInspectorProps> = ({
   const selectedSpan = useMemo(() => {
     return resolveSelectedSpan(spans, selectedSpanId, selectedNodeId);
   }, [spans, selectedSpanId, selectedNodeId]);
+
+  const fetchSpanDetails = useAnomalyStore((state) => state.fetchSpanDetails);
+
+  useEffect(() => {
+    if (selectedSpan?.span_id) {
+      fetchSpanDetails(selectedSpan.span_id);
+    }
+  }, [selectedSpan?.span_id, fetchSpanDetails]);
 
   const handleCopyRaw = async (jsonText: string) => {
     try {

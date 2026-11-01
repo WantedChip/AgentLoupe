@@ -366,6 +366,17 @@ class DecisionRationaleRecord:
         except KeyError:
             return default
 
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "span_id": self.span_id,
+            "run_id": self.run_id,
+            "node_name": self.node_name,
+            "selected_edge": self.selected_edge,
+            "reason": self.reason,
+            "confidence": self.confidence,
+            "created_at": self.created_at,
+        }
+
 
 def insert_decision_rationale(
     rationale: DecisionRationaleRecord | dict[str, Any],
@@ -415,11 +426,16 @@ def insert_decision_rationale(
 
 def get_decision_rationale(
     span_id: str,
-    db_path: str | Path | None = None,
+    db_path: str | Path | sqlite3.Connection | None = None,
 ) -> DecisionRationaleRecord | None:
     """Retrieve a single decision rationale record by span_id."""
-    init_db(db_path)
-    conn = get_connection(db_path)
+    should_close = False
+    if isinstance(db_path, sqlite3.Connection):
+        conn = db_path
+    else:
+        init_db(db_path)
+        conn = get_connection(db_path)
+        should_close = True
     try:
         cursor = conn.execute(
             """
@@ -443,16 +459,22 @@ def get_decision_rationale(
             created_at=row["created_at"],
         )
     finally:
-        conn.close()
+        if should_close:
+            conn.close()
 
 
 def get_decision_rationales_for_run(
     run_id: str,
-    db_path: str | Path | None = None,
+    db_path: str | Path | sqlite3.Connection | None = None,
 ) -> list[DecisionRationaleRecord]:
     """Retrieve all decision rationale records for a given run_id, ordered by created_at."""
-    init_db(db_path)
-    conn = get_connection(db_path)
+    should_close = False
+    if isinstance(db_path, sqlite3.Connection):
+        conn = db_path
+    else:
+        init_db(db_path)
+        conn = get_connection(db_path)
+        should_close = True
     try:
         cursor = conn.execute(
             """
@@ -464,20 +486,53 @@ def get_decision_rationales_for_run(
             (str(run_id),),
         )
         rows = cursor.fetchall()
-        return [
-            DecisionRationaleRecord(
-                span_id=r["span_id"],
-                run_id=r["run_id"],
-                node_name=r["node_name"],
-                selected_edge=r["selected_edge"],
-                reason=r["reason"],
-                confidence=r["confidence"],
-                created_at=r["created_at"],
-            )
-            for r in rows
-        ]
+        if rows:
+            return [
+                DecisionRationaleRecord(
+                    span_id=r["span_id"],
+                    run_id=r["run_id"],
+                    node_name=r["node_name"],
+                    selected_edge=r["selected_edge"],
+                    reason=r["reason"],
+                    confidence=r["confidence"],
+                    created_at=r["created_at"],
+                )
+                for r in rows
+            ]
+
+        # Fallback: scan spans table for agentloupe.decision.reason attribute if not yet migrated
+        cursor = conn.execute(
+            """
+            SELECT span_id, run_id, name, attributes_json, start_time
+            FROM spans
+            WHERE run_id = ? AND attributes_json LIKE '%agentloupe.decision.reason%';
+            """,
+            (str(run_id),),
+        )
+        span_rows = cursor.fetchall()
+        fallback_records: list[DecisionRationaleRecord] = []
+        for sr in span_rows:
+            try:
+                attrs = json.loads(sr["attributes_json"]) if sr["attributes_json"] else {}
+            except Exception:
+                attrs = {}
+            reason = attrs.get("agentloupe.decision.reason")
+            if reason:
+                fallback_records.append(
+                    DecisionRationaleRecord(
+                        span_id=sr["span_id"],
+                        run_id=sr["run_id"],
+                        node_name=attrs.get("agentloupe.node.name") or sr["name"],
+                        selected_edge=attrs.get("agentloupe.decision.selected_edge"),
+                        reason=reason,
+                        confidence=attrs.get("agentloupe.decision.confidence"),
+                        created_at=sr["start_time"],
+                    )
+                )
+        return fallback_records
     finally:
-        conn.close()
+        if should_close:
+            conn.close()
 
 
 @dataclass
@@ -546,6 +601,7 @@ def upsert_node_baseline(
             conn.close()
 
 
+
 def get_node_baseline(
     node_id: str,
     metric: str,
@@ -585,6 +641,7 @@ def get_node_baseline(
             conn.close()
 
 
+
 def get_all_node_baselines(
     db_path: str | Path | sqlite3.Connection | None = None,
 ) -> list[NodeBaselineRecord]:
@@ -619,6 +676,7 @@ def get_all_node_baselines(
     finally:
         if should_close:
             conn.close()
+
 
 
 @dataclass
@@ -726,6 +784,7 @@ def insert_anomaly_flag(
             conn.close()
 
 
+
 def get_anomaly_flags_for_run(
     run_id: str,
     db_path: str | Path | sqlite3.Connection | None = None,
@@ -767,6 +826,7 @@ def get_anomaly_flags_for_run(
     finally:
         if should_close:
             conn.close()
+
 
 
 def get_anomaly_flags_by_type(
@@ -812,6 +872,7 @@ def get_anomaly_flags_by_type(
             conn.close()
 
 
+
 def get_all_anomaly_flags(
     db_path: str | Path | sqlite3.Connection | None = None,
 ) -> list[AnomalyFlagRecord]:
@@ -850,5 +911,144 @@ def get_all_anomaly_flags(
     finally:
         if should_close:
             conn.close()
+
+
+def get_span_details(
+    span_id: str,
+    db_path: str | Path | sqlite3.Connection | None = None,
+) -> dict[str, Any] | None:
+    """Retrieve full span details by span_id with attached rationale and anomaly flags."""
+    should_close = False
+    if isinstance(db_path, sqlite3.Connection):
+        conn = db_path
+    else:
+        init_db(db_path)
+        conn = get_connection(db_path)
+        should_close = True
+
+    try:
+        cursor = conn.execute(
+            """
+            SELECT trace_id, span_id, parent_span_id, name, kind,
+                   start_time, end_time, status, status_message,
+                   resource_json, attributes_json, run_id
+            FROM spans
+            WHERE span_id = ?
+            LIMIT 1;
+            """,
+            (str(span_id),),
+        )
+        row = cursor.fetchone()
+        if row is None:
+            return None
+
+        try:
+            resource = json.loads(row["resource_json"]) if row["resource_json"] else {}
+        except Exception:
+            resource = {}
+        try:
+            attributes = json.loads(row["attributes_json"]) if row["attributes_json"] else {}
+        except Exception:
+            attributes = {}
+
+        run_id = row["run_id"] or attributes.get("agentloupe.run_id") or row["trace_id"]
+        node_name = (
+            attributes.get("agentloupe.node.name")
+            or attributes.get("gen_ai.agent.name")
+            or row["name"]
+        )
+        subgraph = attributes.get("agentloupe.subgraph")
+        scoped_node_id = f"{subgraph}:{node_name}" if subgraph and node_name else str(node_name)
+
+        # 1. Fetch span events
+        cursor = conn.execute(
+            """
+            SELECT name, timestamp, attributes_json
+            FROM span_events
+            WHERE span_id = ?
+            ORDER BY timestamp ASC;
+            """,
+            (str(span_id),),
+        )
+        event_rows = cursor.fetchall()
+        events = []
+        for er in event_rows:
+            try:
+                ev_attrs = json.loads(er["attributes_json"]) if er["attributes_json"] else {}
+            except Exception:
+                ev_attrs = {}
+            events.append({
+                "name": er["name"],
+                "timestamp": er["timestamp"],
+                "attributes": ev_attrs,
+            })
+
+        # 2. Fetch rationale
+        rationale_record = get_decision_rationale(span_id, db_path=conn)
+        rationale: dict[str, Any] | None = None
+        if rationale_record:
+            rationale = rationale_record.to_dict()
+        elif attributes.get("agentloupe.decision.reason"):
+            rationale = {
+                "span_id": span_id,
+                "run_id": run_id,
+                "node_name": node_name,
+                "selected_edge": attributes.get("agentloupe.decision.selected_edge"),
+                "reason": attributes.get("agentloupe.decision.reason"),
+                "confidence": attributes.get("agentloupe.decision.confidence"),
+                "created_at": row["start_time"],
+            }
+
+        # 3. Fetch anomalies for this span or its scoped node in this run
+        cursor = conn.execute(
+            """
+            SELECT id, run_id, span_id, node_id, flag_type, severity, detail_text, metric_value, threshold_value, created_at
+            FROM anomaly_flags
+            WHERE span_id = ? OR (run_id = ? AND (node_id = ? OR node_id = ?))
+            ORDER BY created_at ASC;
+            """,
+            (str(span_id), str(run_id), str(scoped_node_id), str(node_name)),
+        )
+        flag_rows = cursor.fetchall()
+        seen_flag_ids = set()
+        anomalies = []
+        for fr in flag_rows:
+            if fr["id"] not in seen_flag_ids:
+                seen_flag_ids.add(fr["id"])
+                anomalies.append({
+                    "id": fr["id"],
+                    "run_id": fr["run_id"],
+                    "span_id": fr["span_id"],
+                    "node_id": fr["node_id"],
+                    "flag_type": fr["flag_type"],
+                    "severity": fr["severity"],
+                    "detail_text": fr["detail_text"],
+                    "metric_value": fr["metric_value"],
+                    "threshold_value": fr["threshold_value"],
+                    "created_at": fr["created_at"],
+                })
+
+        return {
+            "trace_id": row["trace_id"],
+            "span_id": span_id,
+            "parent_span_id": row["parent_span_id"],
+            "name": row["name"],
+            "kind": row["kind"],
+            "start_time": row["start_time"],
+            "end_time": row["end_time"],
+            "status": row["status"],
+            "status_message": row["status_message"],
+            "resource": resource,
+            "attributes": attributes,
+            "run_id": run_id,
+            "events": events,
+            "rationale": rationale,
+            "anomalies": anomalies,
+            "anomaly_flags": anomalies,
+        }
+    finally:
+        if should_close:
+            conn.close()
+
 
 
