@@ -660,6 +660,59 @@ def create_app(
                 media_type="application/json",
             )
 
+    @app.get("/api/runs/{run_id}/export")
+    @app.post("/api/runs/{run_id}/export")
+    async def export_run_endpoint(
+        run_id: str,
+        compress: bool = False,
+    ) -> Response:
+        """Export a complete run bundle (.loupe.json or .loupe.json.gz) for download.
+
+        Supports both GET and POST requests, with optional gzip compression via ?compress=true.
+        """
+        from agentloupe.replay.export import build_run_bundle
+
+        state.record_activity()
+
+        try:
+            bundle = build_run_bundle(run_id, db_path=state.db_path)
+        except Exception as exc:
+            logger.exception("Failed to build run bundle for run_id %s: %s", run_id, exc)
+            raise HTTPException(
+                status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+                detail=f"Database error building run bundle: {exc}",
+            )
+
+        if not bundle.spans and not bundle.checkpoints:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail=f"Run '{run_id}' not found or contains no telemetry data",
+            )
+
+        json_bytes = bundle.to_json(deterministic=True).encode("utf-8")
+
+        if compress:
+            compressed = gzip.compress(json_bytes, mtime=0.0)
+            filename = f"{run_id}.loupe.json.gz"
+            return Response(
+                content=compressed,
+                media_type="application/gzip",
+                headers={
+                    "Content-Disposition": f'attachment; filename="{filename}"',
+                    "Content-Length": str(len(compressed)),
+                },
+            )
+        else:
+            filename = f"{run_id}.loupe.json"
+            return Response(
+                content=json_bytes,
+                media_type="application/json",
+                headers={
+                    "Content-Disposition": f'attachment; filename="{filename}"',
+                    "Content-Length": str(len(json_bytes)),
+                },
+            )
+
     # Mount frontend static distribution if built
     ui_dist_candidates = [
         os.environ.get("AGENTLOUPE_UI_DIST"),

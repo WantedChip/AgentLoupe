@@ -22,6 +22,19 @@ from agentloupe.otel.provider import (
     tracer,
 )
 from agentloupe.otel.sqlite_exporter import SQLiteSpanExporter
+from agentloupe.replay.export import (
+    build_run_bundle,
+    export_run,
+    load_run_bundle,
+)
+from agentloupe.replay.schema import (
+    CheckpointRecordExport,
+    RunBundle,
+    RunMetadata,
+    SpanEventExport,
+    SpanEventRecordExport,
+    SpanRecordExport,
+)
 from agentloupe.server.app import app, create_app
 from agentloupe.server.launcher import ensure_server_running, stop_server
 from agentloupe.server.ws import ConnectionManager
@@ -40,16 +53,24 @@ __all__ = [
     "AgentLoupeCallbackHandler",
     "AgentLoupeCheckpointer",
     "CheckpointRecord",
+    "CheckpointRecordExport",
     "ConnectionManager",
     "LazyServerSpanExporter",
     "PYDANTIC_AI_DIVERGENCE_MAP",
+    "RunBundle",
+    "RunMetadata",
     "SQLiteSpanExporter",
+    "SpanEventExport",
+    "SpanEventRecordExport",
+    "SpanRecordExport",
     "__version__",
     "app",
+    "build_run_bundle",
     "clear_thread_run_mappings",
     "create_app",
     "create_tracer_provider",
     "ensure_server_running",
+    "export_run",
     "get_checkpoint",
     "get_checkpoints",
     "get_checkpoints_for_thread",
@@ -63,6 +84,7 @@ __all__ = [
     "insert_checkpoint",
     "instrument",
     "instrument_pydantic_ai",
+    "load_run_bundle",
     "register_thread_run",
     "stop_server",
     "tracer",

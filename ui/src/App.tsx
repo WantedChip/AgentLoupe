@@ -3,6 +3,7 @@ import { useSpanStream } from './hooks/useSpanStream';
 import { useSelectionStore } from './state/selectionStore';
 import { ConnectionStatus } from './components/ConnectionStatus';
 import { UsageCounter } from './components/usage/UsageCounter';
+import { ExportRunButton } from './components/export/ExportRunButton';
 import { TimelineView } from './components/timeline/TimelineView';
 import { GraphView } from './components/graph/GraphView';
 import { StateInspector } from './components/inspector/StateInspector';
@@ -64,6 +65,10 @@ export const App: React.FC = () => {
 
         <div className="header-actions">
           <UsageCounter />
+          <ExportRunButton
+            runId={runId || (spans.length > 0 ? spans[0].run_id : null)}
+            disabled={spans.length === 0}
+          />
           <ConnectionStatus
             status={status}
             receivedCount={receivedCount}

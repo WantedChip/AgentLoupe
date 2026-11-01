@@ -194,6 +194,150 @@ body {
   color: #f87171;
 }
 
+/* Export Run button & dropdown */
+.export-run-container {
+  position: relative;
+  display: inline-flex;
+}
+
+.export-btn-group {
+  display: inline-flex;
+  align-items: center;
+  border-radius: 9999px;
+  background-color: var(--bg-card);
+  border: 1px solid var(--border-subtle);
+  overflow: hidden;
+  transition: all 0.15s ease;
+}
+
+.export-btn-group:hover:not(:has(:disabled)) {
+  border-color: rgba(56, 189, 248, 0.4);
+  background-color: var(--bg-card-hover);
+}
+
+.export-run-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0.35rem 0.65rem 0.35rem 0.75rem;
+  background-color: transparent;
+  border: none;
+  color: var(--text-primary);
+  font-size: 0.75rem;
+  font-weight: 500;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.export-run-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+  color: var(--text-muted);
+}
+
+.export-dropdown-toggle {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0.35rem 0.45rem 0.35rem 0.3rem;
+  background-color: transparent;
+  border: none;
+  border-left: 1px solid var(--border-subtle);
+  color: var(--text-secondary);
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.export-dropdown-toggle:hover,
+.export-dropdown-toggle.active {
+  color: var(--accent-cyan);
+  background-color: rgba(56, 189, 248, 0.1);
+}
+
+.export-btn-success {
+  color: #34d399 !important;
+  background-color: rgba(16, 185, 129, 0.12) !important;
+}
+
+.export-btn-error {
+  color: #f87171 !important;
+  background-color: rgba(239, 68, 68, 0.12) !important;
+}
+
+.export-icon {
+  color: var(--accent-cyan);
+}
+
+.export-status-icon.text-emerald {
+  color: #34d399;
+}
+
+.export-status-icon.text-red {
+  color: #f87171;
+}
+
+.export-status-icon.text-cyan {
+  color: var(--accent-cyan);
+}
+
+.export-dropdown-menu {
+  position: absolute;
+  top: calc(100% + 6px);
+  right: 0;
+  background-color: var(--bg-card);
+  border: 1px solid var(--border-subtle);
+  border-radius: 8px;
+  box-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.6), 0 8px 10px -6px rgba(0, 0, 0, 0.5);
+  z-index: 50;
+  padding: 0.35rem;
+  min-width: 230px;
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+}
+
+.export-menu-item {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.65rem;
+  padding: 0.45rem 0.65rem;
+  background-color: transparent;
+  border: none;
+  border-radius: 6px;
+  color: var(--text-primary);
+  text-align: left;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.export-menu-item:hover {
+  background-color: rgba(56, 189, 248, 0.12);
+  color: #fff;
+}
+
+.export-menu-icon {
+  color: var(--accent-cyan);
+  margin-top: 2px;
+  flex-shrink: 0;
+}
+
+.export-menu-text {
+  display: flex;
+  flex-direction: column;
+}
+
+.export-menu-title {
+  font-size: 0.75rem;
+  font-weight: 600;
+  line-height: 1.2;
+}
+
+.export-menu-desc {
+  font-size: 0.6875rem;
+  color: var(--text-muted);
+  line-height: 1.3;
+}
+
 /* Main stream monitor card */
 .stream-panel {
   background-color: var(--bg-secondary);
