@@ -105,11 +105,16 @@ export const TimelineView: React.FC<TimelineViewProps> = ({
                 aria-label="Filter timeline by execution run"
               >
                 <option value="all">All Runs ({runs.length})</option>
-                {runs.map((r) => (
-                  <option key={r} value={r}>
-                    Run: {r.substring(0, 12)}…
-                  </option>
-                ))}
+                {runs.map((r) => {
+                  const isRunReplayed = spans.some(
+                    (s) => s.run_id === r && s.attributes?.['agentloupe.source'] === 'replayed'
+                  );
+                  return (
+                    <option key={r} value={r}>
+                      Run: {r.substring(0, 12)}…{isRunReplayed ? ' [REPLAY]' : ''}
+                    </option>
+                  );
+                })}
               </select>
             </div>
           )}

@@ -5,6 +5,10 @@ from agentloupe.replay.export import (
     export_run,
     load_run_bundle,
 )
+from agentloupe.replay.loader import (
+    import_run_bundle,
+    parse_bundle,
+)
 from agentloupe.replay.schema import (
     CheckpointRecordExport,
     RunBundle,
@@ -23,5 +27,7 @@ __all__ = [
     "SpanRecordExport",
     "build_run_bundle",
     "export_run",
+    "import_run_bundle",
     "load_run_bundle",
+    "parse_bundle",
 ]

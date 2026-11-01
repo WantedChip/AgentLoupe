@@ -1,9 +1,12 @@
 import React, { useState } from 'react';
 import { useSpanStream } from './hooks/useSpanStream';
 import { useSelectionStore } from './state/selectionStore';
+import { useReplayStore, getVisibleSpans, isReplayedRun } from './state/replayStore';
 import { ConnectionStatus } from './components/ConnectionStatus';
 import { UsageCounter } from './components/usage/UsageCounter';
 import { ExportRunButton } from './components/export/ExportRunButton';
+import { ImportRunButton } from './components/export/ImportRunButton';
+import { PlaybackControls } from './components/replay/PlaybackControls';
 import { TimelineView } from './components/timeline/TimelineView';
 import { GraphView } from './components/graph/GraphView';
 import { StateInspector } from './components/inspector/StateInspector';
@@ -12,6 +15,10 @@ import { Radio, Search, Layers, Clock, Table, Network, PanelRight } from 'lucide
 export const App: React.FC = () => {
   const { spans, status, runId, receivedCount, serverVersion, clearSpans } =
     useSpanStream();
+
+  const cursorIndex = useReplayStore((state) => state.cursorIndex);
+  const visibleSpans = getVisibleSpans(spans, cursorIndex);
+  const isReplayed = isReplayedRun(spans, runId);
 
   const {
     selectedSpanId,
@@ -65,6 +72,7 @@ export const App: React.FC = () => {
 
         <div className="header-actions">
           <UsageCounter />
+          <ImportRunButton />
           <ExportRunButton
             runId={runId || (spans.length > 0 ? spans[0].run_id : null)}
             disabled={spans.length === 0}
@@ -75,6 +83,7 @@ export const App: React.FC = () => {
             spanCount={spans.length}
             runId={runId}
             serverVersion={serverVersion}
+            isReplayed={isReplayed}
             onClear={clearSpans}
           />
         </div>
@@ -140,15 +149,23 @@ export const App: React.FC = () => {
             </div>
           </div>
 
+          {/* Video-player style replay & playback scrub controls */}
+          {spans.length > 0 && (
+            <PlaybackControls
+              spans={spans}
+              activeRunId={runId || (spans.length > 0 ? spans[0].run_id : null)}
+            />
+          )}
+
           {activeTab === 'timeline' ? (
             <TimelineView
-              spans={spans}
+              spans={visibleSpans}
               selectedSpanId={selectedSpanId}
               onSelectSpan={selectSpan}
             />
           ) : activeTab === 'graph' ? (
             <GraphView
-              spans={spans}
+              spans={visibleSpans}
               selectedNodeId={selectedNodeId}
               selectedSpanId={selectedSpanId}
               onSelectNode={selectNode}
@@ -156,7 +173,7 @@ export const App: React.FC = () => {
             />
           ) : (
             /* Fallback / Detailed Raw Table View */
-            spans.length === 0 ? (
+            visibleSpans.length === 0 ? (
               <div className="empty-state">
                 <Radio size={48} className="empty-icon animate-pulse" />
                 <div className="empty-title">Waiting for agent telemetry...</div>
@@ -180,7 +197,7 @@ export const App: React.FC = () => {
                     </tr>
                   </thead>
                   <tbody>
-                    {spans.map((span) => {
+                    {visibleSpans.map((span) => {
                       const model =
                         span.attributes?.['gen_ai.request.model'] ||
                         span.attributes?.['gen_ai.system'] ||

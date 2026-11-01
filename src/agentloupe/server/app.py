@@ -713,6 +713,109 @@ def create_app(
                 },
             )
 
+    @app.post("/api/runs/import")
+    async def import_run_endpoint(
+        request: Request,
+    ) -> dict[str, Any]:
+        """Import a run bundle (.loupe.json or .loupe.json.gz) into SQLite storage.
+
+        Accepts multipart/form-data with a file upload, or raw body payload (JSON or gzip).
+        Broadcasts imported spans to active WebSocket clients and returns import summary.
+        """
+        from agentloupe.replay.loader import import_run_bundle, parse_bundle
+        from agentloupe.server.ws import make_spans_event
+
+        state.record_activity()
+        content_type = request.headers.get("content-type", "")
+        raw_bytes: bytes = b""
+
+        if "multipart/form-data" in content_type:
+            form = await request.form()
+            file_obj = form.get("file")
+            if file_obj is not None and hasattr(file_obj, "read"):
+                raw_bytes = await file_obj.read()
+            else:
+                for val in form.values():
+                    if hasattr(val, "read"):
+                        raw_bytes = await val.read()
+                        break
+        else:
+            raw_bytes = await request.body()
+
+        if not raw_bytes:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="No file or payload provided for run bundle import",
+            )
+
+        try:
+            bundle = parse_bundle(raw_bytes)
+        except Exception as exc:
+            logger.warning("Failed to parse imported run bundle: %s", exc)
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail=f"Invalid run bundle payload: {exc}",
+            )
+
+        try:
+            spans_count, cp_count = import_run_bundle(
+                bundle,
+                db_path=state.db_path,
+                mark_replayed=True,
+            )
+        except Exception as exc:
+            logger.exception("Failed to import run bundle into database: %s", exc)
+            raise HTTPException(
+                status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+                detail=f"Database error during import: {exc}",
+            )
+
+        span_dicts: list[dict[str, Any]] = []
+        for s in bundle.spans:
+            attrs = dict(s.attributes) if s.attributes else {}
+            attrs["agentloupe.source"] = "replayed"
+            if "agentloupe.run_id" not in attrs:
+                attrs["agentloupe.run_id"] = bundle.run_id
+
+            span_dict = {
+                "trace_id": s.trace_id,
+                "span_id": s.span_id,
+                "parent_span_id": s.parent_span_id,
+                "name": s.name,
+                "kind": s.kind,
+                "start_time": s.start_time,
+                "end_time": s.end_time,
+                "status": s.status,
+                "status_message": s.status_message,
+                "resource": s.resource,
+                "attributes": attrs,
+                "run_id": bundle.run_id,
+                "events": [
+                    {
+                        "name": ev.name,
+                        "timestamp": ev.timestamp,
+                        "attributes": ev.attributes,
+                    }
+                    for ev in s.events
+                ],
+            }
+            span_dicts.append(span_dict)
+
+        if span_dicts:
+            try:
+                await state.connection_manager.broadcast(make_spans_event(span_dicts))
+            except Exception as exc:
+                logger.debug("Failed to broadcast replayed spans over WebSocket: %s", exc)
+
+        return {
+            "success": True,
+            "run_id": bundle.run_id,
+            "spans_imported": spans_count,
+            "checkpoints_imported": cp_count,
+            "source": "replayed",
+            "spans": span_dicts,
+        }
+
     # Mount frontend static distribution if built
     ui_dist_candidates = [
         os.environ.get("AGENTLOUPE_UI_DIST"),

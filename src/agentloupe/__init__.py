@@ -27,6 +27,10 @@ from agentloupe.replay.export import (
     export_run,
     load_run_bundle,
 )
+from agentloupe.replay.loader import (
+    import_run_bundle,
+    parse_bundle,
+)
 from agentloupe.replay.schema import (
     CheckpointRecordExport,
     RunBundle,
@@ -79,12 +83,14 @@ __all__ = [
     "get_run_id_for_thread",
     "get_thread_id_for_run",
     "get_tracer",
+    "import_run_bundle",
     "init_db",
     "init_tracer_provider",
     "insert_checkpoint",
     "instrument",
     "instrument_pydantic_ai",
     "load_run_bundle",
+    "parse_bundle",
     "register_thread_run",
     "stop_server",
     "tracer",

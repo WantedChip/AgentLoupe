@@ -8,6 +8,7 @@ interface ConnectionStatusProps {
   spanCount: number;
   runId: string | null;
   serverVersion: string | null;
+  isReplayed?: boolean;
   onClear?: () => void;
 }
 
@@ -17,6 +18,7 @@ export const ConnectionStatus: React.FC<ConnectionStatusProps> = ({
   spanCount,
   runId,
   serverVersion,
+  isReplayed = false,
   onClear,
 }) => {
   const getStatusBadge = () => {
@@ -73,6 +75,11 @@ export const ConnectionStatus: React.FC<ConnectionStatusProps> = ({
           <span className="stat-value mono">
             {runId.length > 16 ? `${runId.substring(0, 14)}…` : runId}
           </span>
+          {isReplayed && (
+            <span className="badge-replay" title="Replayed run from recording">
+              REPLAY
+            </span>
+          )}
         </div>
       )}
 
