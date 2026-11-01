@@ -1,0 +1,80 @@
+"""OpenTelemetry TracerProvider and tracer configuration for AgentLoupe."""
+
+from __future__ import annotations
+
+from pathlib import Path
+from typing import Any, Mapping
+from opentelemetry import trace
+from opentelemetry.sdk.resources import Resource
+from opentelemetry.sdk.trace import TracerProvider
+from opentelemetry.sdk.trace.export import SimpleSpanProcessor, SpanExporter, SpanProcessor
+
+from agentloupe._version import __version__
+from agentloupe.otel.sqlite_exporter import SQLiteSpanExporter
+
+DEFAULT_SERVICE_NAME = "agentloupe"
+
+
+def build_resource(
+    service_name: str = DEFAULT_SERVICE_NAME,
+    service_version: str | None = None,
+    attributes: Mapping[str, Any] | None = None,
+) -> Resource:
+    """Build an OpenTelemetry Resource with service name and version."""
+    attrs: dict[str, Any] = {
+        "service.name": service_name,
+        "service.version": service_version or __version__,
+    }
+    if attributes:
+        attrs.update(attributes)
+    return Resource.create(attrs)
+
+
+def create_tracer_provider(
+    exporter: SpanExporter | None = None,
+    processor: SpanProcessor | None = None,
+    resource: Resource | None = None,
+    db_path: str | Path | None = None,
+) -> TracerProvider:
+    """Construct a TracerProvider configured with the AgentLoupe resource and exporter."""
+    res = resource or build_resource()
+    provider = TracerProvider(resource=res)
+
+    if processor is not None:
+        provider.add_span_processor(processor)
+    else:
+        active_exporter = exporter or SQLiteSpanExporter(db_path=db_path)
+        provider.add_span_processor(SimpleSpanProcessor(active_exporter))
+
+    return provider
+
+
+def init_tracer_provider(
+    exporter: SpanExporter | None = None,
+    processor: SpanProcessor | None = None,
+    resource: Resource | None = None,
+    db_path: str | Path | None = None,
+    set_global: bool = True,
+) -> TracerProvider:
+    """Initialize the TracerProvider and optionally register it as the global OpenTelemetry provider."""
+    provider = create_tracer_provider(
+        exporter=exporter,
+        processor=processor,
+        resource=resource,
+        db_path=db_path,
+    )
+    if set_global:
+        trace.set_tracer_provider(provider)
+    return provider
+
+
+def get_tracer(
+    name: str = DEFAULT_SERVICE_NAME,
+    version: str | None = None,
+) -> trace.Tracer:
+    """Obtain a tracer instance bound to the active TracerProvider."""
+    return trace.get_tracer(name, version or __version__)
+
+
+# Module-level tracer for general AgentLoupe tracing
+tracer: trace.Tracer = get_tracer()

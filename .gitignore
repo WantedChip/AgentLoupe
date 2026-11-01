@@ -1,2 +1,15 @@
-#agents and internal docs
+# agents and internal docs
 .agents/
+
+# Python virtualenv & caches
+.venv/
+__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+*.egg-info/
+dist/
+build/
+
+# AgentLoupe local trace database
+.agentloupe/
