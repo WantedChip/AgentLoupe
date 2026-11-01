@@ -205,11 +205,37 @@ class SQLiteSpanExporter(SpanExporter):
                             rationale_rows,
                         )
 
+                    from agentloupe.analysis.anomaly import (
+                        evaluate_run_anomalies,
+                        evaluate_span_anomalies,
+                    )
+
                     for span in spans:
+                        try:
+                            evaluate_span_anomalies(span, db_path=self._conn)
+                        except Exception as exc:
+                            logger.debug("Error evaluating span anomalies: %s", exc)
+
                         try:
                             record_span_metrics(span, db_path=self._conn)
                         except Exception as exc:
                             logger.debug("Error recording baseline metrics for span: %s", exc)
+
+                    # Evaluate runaway loop anomalies for unique run_ids
+                    run_ids: set[str] = set()
+                    for span in spans:
+                        attrs = span.attributes or {}
+                        r_id = attrs.get(AGENTLOUPE_RUN_ID)
+                        if not r_id and hasattr(span, "context") and span.context:
+                            r_id = f"{span.context.trace_id:032x}"
+                        if r_id:
+                            run_ids.add(str(r_id))
+
+                    for r_id in run_ids:
+                        try:
+                            evaluate_run_anomalies(r_id, db_path=self._conn)
+                        except Exception as exc:
+                            logger.debug("Error evaluating run anomalies for run %s: %s", r_id, exc)
             return SpanExportResult.SUCCESS
         except sqlite3.Error as exc:
             logger.exception("SQLite error exporting spans: %s", exc)

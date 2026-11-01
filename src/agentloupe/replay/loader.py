@@ -196,6 +196,22 @@ def import_run_bundle(
                         created_at,
                     ))
 
+        anomaly_rows: list[tuple[Any, ...]] = []
+        if getattr(bundle, "anomalies", None):
+            for a in bundle.anomalies:
+                anomaly_rows.append((
+                    str(a.id),
+                    str(a.run_id or bundle.run_id),
+                    str(a.span_id) if a.span_id is not None else None,
+                    str(a.node_id) if a.node_id is not None else None,
+                    str(a.flag_type),
+                    str(a.severity),
+                    str(a.detail_text),
+                    float(a.metric_value) if a.metric_value is not None else None,
+                    float(a.threshold_value) if a.threshold_value is not None else None,
+                    int(a.created_at),
+                ))
+
         with conn:
             # 1. Insert or replace spans
             if span_rows:
@@ -253,6 +269,17 @@ def import_run_bundle(
                     ) VALUES (?, ?, ?, ?, ?, ?, ?)
                     """,
                     rationale_rows,
+                )
+
+            # 5. Insert or replace anomaly flags
+            if anomaly_rows:
+                conn.executemany(
+                    """
+                    INSERT OR REPLACE INTO anomaly_flags (
+                        id, run_id, span_id, node_id, flag_type, severity, detail_text, metric_value, threshold_value, created_at
+                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    """,
+                    anomaly_rows,
                 )
 
         return len(span_rows), len(checkpoint_rows)

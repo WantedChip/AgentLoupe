@@ -30,7 +30,11 @@ from agentloupe.replay.loader import (
     parse_bundle,
 )
 from agentloupe.replay.schema import (
+    AnomalyFlagExport,
+    AnomalyFlagRecordExport,
     CheckpointRecordExport,
+    DecisionRationaleExport,
+    DecisionRationaleRecordExport,
     RunBundle,
     RunMetadata,
     SpanEventExport,
@@ -40,7 +44,11 @@ from agentloupe.replay.schema import (
 
 __all__ = [
     "ActiveSession",
+    "AnomalyFlagExport",
+    "AnomalyFlagRecordExport",
     "CheckpointRecordExport",
+    "DecisionRationaleExport",
+    "DecisionRationaleRecordExport",
     "ForkResult",
     "RunBundle",
     "RunMetadata",

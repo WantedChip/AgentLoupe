@@ -210,6 +210,76 @@ class DecisionRationaleRecordExport(BaseModel):
 DecisionRationaleExport = DecisionRationaleRecordExport
 
 
+class AnomalyFlagRecordExport(BaseModel):
+    """Represents an anomaly flag record in an exported run bundle."""
+
+    model_config = ConfigDict(extra="allow")
+
+    id: str
+    run_id: str
+    flag_type: str
+    severity: str
+    detail_text: str
+    span_id: str | None = None
+    node_id: str | None = None
+    metric_value: float | None = None
+    threshold_value: float | None = None
+    created_at: int = 0
+
+    @classmethod
+    def from_record(cls, record: Any) -> AnomalyFlagRecordExport:
+        """Construct from an AnomalyFlagRecord, dict, or existing export model."""
+        if isinstance(record, AnomalyFlagRecordExport):
+            return record
+
+        if isinstance(record, dict):
+            return cls(
+                id=str(record["id"]),
+                run_id=str(record["run_id"]),
+                flag_type=str(record["flag_type"]),
+                severity=str(record["severity"]),
+                detail_text=str(record["detail_text"]),
+                span_id=record.get("span_id"),
+                node_id=record.get("node_id"),
+                metric_value=float(record["metric_value"]) if record.get("metric_value") is not None else None,
+                threshold_value=float(record["threshold_value"]) if record.get("threshold_value") is not None else None,
+                created_at=int(record.get("created_at", 0)),
+            )
+
+        return cls(
+            id=str(getattr(record, "id")),
+            run_id=str(getattr(record, "run_id")),
+            flag_type=str(getattr(record, "flag_type")),
+            severity=str(getattr(record, "severity")),
+            detail_text=str(getattr(record, "detail_text")),
+            span_id=getattr(record, "span_id", None),
+            node_id=getattr(record, "node_id", None),
+            metric_value=float(getattr(record, "metric_value")) if getattr(record, "metric_value", None) is not None else None,
+            threshold_value=float(getattr(record, "threshold_value")) if getattr(record, "threshold_value", None) is not None else None,
+            created_at=int(getattr(record, "created_at", 0)),
+        )
+
+    def to_record(self) -> Any:
+        """Convert into an AnomalyFlagRecord instance."""
+        from agentloupe.storage.db import AnomalyFlagRecord
+
+        return AnomalyFlagRecord(
+            id=self.id,
+            run_id=self.run_id,
+            span_id=self.span_id,
+            node_id=self.node_id,
+            flag_type=self.flag_type,
+            severity=self.severity,
+            detail_text=self.detail_text,
+            metric_value=self.metric_value,
+            threshold_value=self.threshold_value,
+            created_at=self.created_at,
+        )
+
+
+AnomalyFlagExport = AnomalyFlagRecordExport
+
+
 class RunMetadata(BaseModel):
     """Metadata describing a recorded run execution."""
 
@@ -223,6 +293,7 @@ class RunMetadata(BaseModel):
     total_spans: int = 0
     total_checkpoints: int = 0
     total_rationales: int = 0
+    total_anomalies: int = 0
     labels: dict[str, Any] = Field(default_factory=dict)
     thread_id: str | None = None
     agentloupe_version: str | None = None
@@ -239,6 +310,7 @@ class RunBundle(BaseModel):
     spans: list[SpanRecordExport] = Field(default_factory=list)
     checkpoints: list[CheckpointRecordExport] = Field(default_factory=list)
     rationales: list[DecisionRationaleRecordExport] = Field(default_factory=list)
+    anomalies: list[AnomalyFlagRecordExport] = Field(default_factory=list)
     run_metadata: RunMetadata = Field(default_factory=RunMetadata)
 
     def to_json(self, deterministic: bool = True, indent: int | None = 2) -> str:
@@ -272,7 +344,16 @@ class RunBundle(BaseModel):
                         r.get("span_id", ""),
                     ),
                 )
+            if "anomalies" in data and isinstance(data["anomalies"], list):
+                data["anomalies"] = sorted(
+                    data["anomalies"],
+                    key=lambda a: (
+                        a.get("created_at", 0),
+                        a.get("id", ""),
+                    ),
+                )
             return json.dumps(data, indent=indent, sort_keys=True, ensure_ascii=False) + "\n"
+        return json.dumps(data, indent=indent, ensure_ascii=False)
         return json.dumps(data, indent=indent, ensure_ascii=False)
 
     def to_file(

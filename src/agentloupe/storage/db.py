@@ -620,3 +620,235 @@ def get_all_node_baselines(
         if should_close:
             conn.close()
 
+
+@dataclass
+class AnomalyFlagRecord:
+    """Represents a persisted anomaly flag (statistical spike or runaway loop)."""
+
+    id: str
+    run_id: str
+    span_id: str | None = None
+    node_id: str | None = None
+    flag_type: str = "spike_latency"
+    severity: str = "warning"
+    detail_text: str = ""
+    metric_value: float | None = None
+    threshold_value: float | None = None
+    created_at: int = field(default_factory=lambda: int(time.time() * 1000))
+
+    def __getitem__(self, item: str) -> Any:
+        if hasattr(self, item):
+            return getattr(self, item)
+        raise KeyError(item)
+
+    def get(self, item: str, default: Any = None) -> Any:
+        try:
+            return self[item]
+        except KeyError:
+            return default
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "id": self.id,
+            "run_id": self.run_id,
+            "span_id": self.span_id,
+            "node_id": self.node_id,
+            "flag_type": self.flag_type,
+            "severity": self.severity,
+            "detail_text": self.detail_text,
+            "metric_value": self.metric_value,
+            "threshold_value": self.threshold_value,
+            "created_at": self.created_at,
+        }
+
+
+def insert_anomaly_flag(
+    flag: AnomalyFlagRecord | dict[str, Any],
+    db_path: str | Path | sqlite3.Connection | None = None,
+) -> None:
+    """Insert or update an anomaly flag record into SQLite."""
+    should_close = False
+    if isinstance(db_path, sqlite3.Connection):
+        conn = db_path
+    else:
+        init_db(db_path)
+        conn = get_connection(db_path)
+        should_close = True
+    try:
+        if isinstance(flag, dict):
+            flag_id = str(flag["id"])
+            run_id = str(flag["run_id"])
+            span_id = flag.get("span_id")
+            node_id = flag.get("node_id")
+            flag_type = str(flag["flag_type"])
+            severity = str(flag["severity"])
+            detail_text = str(flag["detail_text"])
+            metric_val = flag.get("metric_value")
+            metric_value = float(metric_val) if metric_val is not None else None
+            threshold_val = flag.get("threshold_value")
+            threshold_value = float(threshold_val) if threshold_val is not None else None
+            created_at = int(flag.get("created_at") or int(time.time() * 1000))
+        else:
+            flag_id = str(flag.id)
+            run_id = str(flag.run_id)
+            span_id = flag.span_id
+            node_id = flag.node_id
+            flag_type = str(flag.flag_type)
+            severity = str(flag.severity)
+            detail_text = str(flag.detail_text)
+            metric_value = float(flag.metric_value) if flag.metric_value is not None else None
+            threshold_value = float(flag.threshold_value) if flag.threshold_value is not None else None
+            created_at = int(flag.created_at) if flag.created_at else int(time.time() * 1000)
+
+        conn.execute(
+            """
+            INSERT OR REPLACE INTO anomaly_flags (
+                id, run_id, span_id, node_id, flag_type, severity, detail_text, metric_value, threshold_value, created_at
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
+            """,
+            (
+                flag_id,
+                run_id,
+                span_id,
+                node_id,
+                flag_type,
+                severity,
+                detail_text,
+                metric_value,
+                threshold_value,
+                created_at,
+            ),
+        )
+        if should_close:
+            conn.commit()
+    finally:
+        if should_close:
+            conn.close()
+
+
+def get_anomaly_flags_for_run(
+    run_id: str,
+    db_path: str | Path | sqlite3.Connection | None = None,
+) -> list[AnomalyFlagRecord]:
+    """Retrieve all anomaly flag records for a specific run_id ordered by created_at ASC."""
+    should_close = False
+    if isinstance(db_path, sqlite3.Connection):
+        conn = db_path
+    else:
+        init_db(db_path)
+        conn = get_connection(db_path)
+        should_close = True
+    try:
+        cursor = conn.execute(
+            """
+            SELECT id, run_id, span_id, node_id, flag_type, severity, detail_text, metric_value, threshold_value, created_at
+            FROM anomaly_flags
+            WHERE run_id = ?
+            ORDER BY created_at ASC;
+            """,
+            (str(run_id),),
+        )
+        rows = cursor.fetchall()
+        return [
+            AnomalyFlagRecord(
+                id=r["id"],
+                run_id=r["run_id"],
+                span_id=r["span_id"],
+                node_id=r["node_id"],
+                flag_type=r["flag_type"],
+                severity=r["severity"],
+                detail_text=r["detail_text"],
+                metric_value=r["metric_value"],
+                threshold_value=r["threshold_value"],
+                created_at=r["created_at"],
+            )
+            for r in rows
+        ]
+    finally:
+        if should_close:
+            conn.close()
+
+
+def get_anomaly_flags_by_type(
+    flag_type: str,
+    db_path: str | Path | sqlite3.Connection | None = None,
+) -> list[AnomalyFlagRecord]:
+    """Retrieve all anomaly flags matching a given flag_type ordered by created_at ASC."""
+    should_close = False
+    if isinstance(db_path, sqlite3.Connection):
+        conn = db_path
+    else:
+        init_db(db_path)
+        conn = get_connection(db_path)
+        should_close = True
+    try:
+        cursor = conn.execute(
+            """
+            SELECT id, run_id, span_id, node_id, flag_type, severity, detail_text, metric_value, threshold_value, created_at
+            FROM anomaly_flags
+            WHERE flag_type = ?
+            ORDER BY created_at ASC;
+            """,
+            (str(flag_type),),
+        )
+        rows = cursor.fetchall()
+        return [
+            AnomalyFlagRecord(
+                id=r["id"],
+                run_id=r["run_id"],
+                span_id=r["span_id"],
+                node_id=r["node_id"],
+                flag_type=r["flag_type"],
+                severity=r["severity"],
+                detail_text=r["detail_text"],
+                metric_value=r["metric_value"],
+                threshold_value=r["threshold_value"],
+                created_at=r["created_at"],
+            )
+            for r in rows
+        ]
+    finally:
+        if should_close:
+            conn.close()
+
+
+def get_all_anomaly_flags(
+    db_path: str | Path | sqlite3.Connection | None = None,
+) -> list[AnomalyFlagRecord]:
+    """Retrieve all anomaly flags ordered by created_at ASC."""
+    should_close = False
+    if isinstance(db_path, sqlite3.Connection):
+        conn = db_path
+    else:
+        init_db(db_path)
+        conn = get_connection(db_path)
+        should_close = True
+    try:
+        cursor = conn.execute(
+            """
+            SELECT id, run_id, span_id, node_id, flag_type, severity, detail_text, metric_value, threshold_value, created_at
+            FROM anomaly_flags
+            ORDER BY created_at ASC;
+            """
+        )
+        rows = cursor.fetchall()
+        return [
+            AnomalyFlagRecord(
+                id=r["id"],
+                run_id=r["run_id"],
+                span_id=r["span_id"],
+                node_id=r["node_id"],
+                flag_type=r["flag_type"],
+                severity=r["severity"],
+                detail_text=r["detail_text"],
+                metric_value=r["metric_value"],
+                threshold_value=r["threshold_value"],
+                created_at=r["created_at"],
+            )
+            for r in rows
+        ]
+    finally:
+        if should_close:
+            conn.close()
+
+

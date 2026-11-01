@@ -1,5 +1,18 @@
 """AgentLoupe statistical analysis and anomaly detection package."""
 
+from agentloupe.analysis.anomaly import (
+    FLAG_RUNAWAY_LOOP,
+    FLAG_SPIKE_COST,
+    FLAG_SPIKE_LATENCY,
+    FLAG_SPIKE_TOKENS,
+    SEVERITY_CRITICAL,
+    SEVERITY_INFO,
+    SEVERITY_WARNING,
+    check_runaway_loop,
+    check_spike,
+    evaluate_run_anomalies,
+    evaluate_span_anomalies,
+)
 from agentloupe.analysis.baseline import (
     METRIC_COST_USD,
     METRIC_LATENCY_MS,
@@ -14,16 +27,47 @@ from agentloupe.analysis.baseline import (
     update_baseline,
     welford_update,
 )
+from agentloupe.analysis.config import (
+    DEFAULT_LOOP_CRITICAL_THRESHOLD,
+    DEFAULT_LOOP_WARNING_THRESHOLD,
+    DEFAULT_SPIKE_Z_THRESHOLD,
+    ENV_LOOP_CRITICAL_THRESHOLD,
+    ENV_LOOP_WARNING_THRESHOLD,
+    ENV_SPIKE_Z_THRESHOLD,
+    AnomalyConfig,
+    get_anomaly_config,
+)
+from agentloupe.storage.db import AnomalyFlagRecord
 
 __all__ = [
+    "AnomalyConfig",
+    "AnomalyFlagRecord",
     "BaselineResult",
+    "DEFAULT_LOOP_CRITICAL_THRESHOLD",
+    "DEFAULT_LOOP_WARNING_THRESHOLD",
+    "DEFAULT_SPIKE_Z_THRESHOLD",
+    "ENV_LOOP_CRITICAL_THRESHOLD",
+    "ENV_LOOP_WARNING_THRESHOLD",
+    "ENV_SPIKE_Z_THRESHOLD",
+    "FLAG_RUNAWAY_LOOP",
+    "FLAG_SPIKE_COST",
+    "FLAG_SPIKE_LATENCY",
+    "FLAG_SPIKE_TOKENS",
     "METRIC_COST_USD",
     "METRIC_LATENCY_MS",
     "METRIC_TOKEN_COUNT",
     "MIN_BASELINE_SAMPLES",
+    "SEVERITY_CRITICAL",
+    "SEVERITY_INFO",
+    "SEVERITY_WARNING",
     "SUPPORTED_METRICS",
+    "check_runaway_loop",
+    "check_spike",
     "compute_variance_and_stddev",
+    "evaluate_run_anomalies",
+    "evaluate_span_anomalies",
     "get_all_baselines",
+    "get_anomaly_config",
     "get_baseline",
     "record_span_metrics",
     "update_baseline",

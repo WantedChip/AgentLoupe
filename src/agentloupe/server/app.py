@@ -229,6 +229,11 @@ def save_span_rows(
     if not span_rows:
         return
 
+    from agentloupe.analysis.anomaly import (
+        evaluate_run_anomalies,
+        evaluate_span_anomalies,
+    )
+
     rationale_rows: list[tuple[Any, ...]] = []
     for r in span_rows:
         trace_id_str, span_id_str, parent_id_str, name, kind_str, start_nano, end_nano, status_str, status_msg, res_json, attrs_json = r
@@ -299,9 +304,32 @@ def save_span_rows(
                 )
             for r in span_rows:
                 try:
+                    evaluate_span_anomalies(r, db_path=conn)
+                except Exception as exc:
+                    logger.debug("Failed to evaluate span anomalies for row: %s", exc)
+                try:
                     record_span_metrics(r, db_path=conn)
                 except Exception as exc:
                     logger.debug("Failed to record baseline metrics for span row: %s", exc)
+
+            # Evaluate runaway loops for affected run_ids
+            affected_runs: set[str] = set()
+            for r in span_rows:
+                trace_id_str = str(r[0]) if len(r) > 0 and r[0] else ""
+                attrs_json = r[10] if len(r) > 10 else "{}"
+                try:
+                    attrs = json.loads(attrs_json) if isinstance(attrs_json, str) else attrs_json
+                except Exception:
+                    attrs = {}
+                r_id = attrs.get(AGENTLOUPE_RUN_ID) or trace_id_str
+                if r_id:
+                    affected_runs.add(str(r_id))
+
+            for r_id in affected_runs:
+                try:
+                    evaluate_run_anomalies(r_id, db_path=conn)
+                except Exception as exc:
+                    logger.debug("Failed to evaluate run anomalies for %s: %s", r_id, exc)
     finally:
         conn.close()
 
@@ -1087,6 +1115,32 @@ def create_app(
                 status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
                 detail=f"Error resuming run: {exc}",
             )
+
+    @app.get("/api/runs/{run_id}/anomalies")
+    async def get_run_anomalies_endpoint(
+        run_id: str,
+    ) -> list[dict[str, Any]]:
+        """Retrieve all anomaly flags for a given run_id."""
+        from agentloupe.analysis.anomaly import evaluate_run_anomalies
+        from agentloupe.storage.db import get_anomaly_flags_for_run
+
+        state.record_activity()
+        try:
+            evaluate_run_anomalies(run_id, db_path=state.db_path)
+        except Exception as exc:
+            logger.debug("Failed evaluating run anomalies on query for %s: %s", run_id, exc)
+
+        flags = get_anomaly_flags_for_run(run_id, db_path=state.db_path)
+        return [flag.to_dict() if hasattr(flag, "to_dict") else dict(flag) for flag in flags]
+
+    @app.get("/api/anomalies/config")
+    async def get_anomaly_config_endpoint() -> dict[str, Any]:
+        """Retrieve the current anomaly detection configuration."""
+        from agentloupe.analysis.config import get_anomaly_config
+
+        state.record_activity()
+        cfg = get_anomaly_config()
+        return cfg.to_dict()
 
     # Mount frontend static distribution if built
     ui_dist_candidates = [

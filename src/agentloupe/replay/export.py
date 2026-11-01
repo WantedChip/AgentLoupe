@@ -11,6 +11,7 @@ from typing import Any
 
 from agentloupe._version import __version__
 from agentloupe.replay.schema import (
+    AnomalyFlagRecordExport,
     CheckpointRecordExport,
     DecisionRationaleRecordExport,
     RunBundle,
@@ -19,6 +20,7 @@ from agentloupe.replay.schema import (
     SpanRecordExport,
 )
 from agentloupe.storage.db import (
+    get_anomaly_flags_for_run,
     get_checkpoints,
     get_checkpoints_for_thread,
     get_connection,
@@ -176,6 +178,13 @@ def build_run_bundle(
     ]
     rationales.sort(key=lambda r: (r.created_at, r.span_id))
 
+    # Query anomaly flags for run_id
+    raw_anomalies = get_anomaly_flags_for_run(str(run_id), db_path=db_path)
+    anomalies: list[AnomalyFlagRecordExport] = [
+        AnomalyFlagRecordExport.from_record(a) for a in raw_anomalies
+    ]
+    anomalies.sort(key=lambda a: (a.created_at, a.id))
+
     # Derive RunMetadata
     start_time = min((s.start_time for s in spans), default=None)
     end_times = [s.end_time for s in spans if s.end_time is not None]
@@ -235,6 +244,7 @@ def build_run_bundle(
         total_spans=len(spans),
         total_checkpoints=len(checkpoints),
         total_rationales=len(rationales),
+        total_anomalies=len(anomalies),
         labels=labels,
         thread_id=thread_id,
         agentloupe_version=__version__,
@@ -248,7 +258,8 @@ def build_run_bundle(
         max_span_ns = max((s.end_time or s.start_time for s in spans), default=0)
         max_cp_ns = max((c.created_at * 1_000_000 for c in checkpoints), default=0)
         max_rat_ns = max((r.created_at * 1_000_000 for r in rationales), default=0)
-        latest_ns = max(max_span_ns, max_cp_ns, max_rat_ns)
+        max_anom_ns = max((a.created_at * 1_000_000 for a in anomalies), default=0)
+        latest_ns = max(max_span_ns, max_cp_ns, max_rat_ns, max_anom_ns)
         if latest_ns > 0:
             dt = datetime.fromtimestamp(latest_ns / 1_000_000_000, tz=timezone.utc)
             final_exported_at = dt.strftime("%Y-%m-%dT%H:%M:%SZ")
@@ -262,6 +273,7 @@ def build_run_bundle(
         spans=spans,
         checkpoints=checkpoints,
         rationales=rationales,
+        anomalies=anomalies,
         run_metadata=run_meta,
     )
 

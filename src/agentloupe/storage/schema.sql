@@ -87,4 +87,22 @@ CREATE TABLE IF NOT EXISTS node_baseline_stats (
 
 CREATE INDEX IF NOT EXISTS idx_node_baseline_stats_updated_at ON node_baseline_stats(updated_at);
 
+-- Phase v0.4.3 Foundation: Anomaly Flags (Statistical Spikes & Runaway Loops)
+CREATE TABLE IF NOT EXISTS anomaly_flags (
+    id TEXT PRIMARY KEY,
+    run_id TEXT NOT NULL,
+    span_id TEXT,
+    node_id TEXT,
+    flag_type TEXT NOT NULL,
+    severity TEXT NOT NULL,
+    detail_text TEXT NOT NULL,
+    metric_value REAL,
+    threshold_value REAL,
+    created_at INTEGER NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_anomaly_flags_run_id ON anomaly_flags(run_id);
+CREATE INDEX IF NOT EXISTS idx_anomaly_flags_flag_type ON anomaly_flags(flag_type);
+CREATE INDEX IF NOT EXISTS idx_anomaly_flags_created_at ON anomaly_flags(created_at);
+
 
