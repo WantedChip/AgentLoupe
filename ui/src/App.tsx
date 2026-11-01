@@ -1,16 +1,25 @@
 import React, { useState } from 'react';
 import { useSpanStream } from './hooks/useSpanStream';
-import { useSpanStore } from './state/spanStore';
+import { useSelectionStore } from './state/selectionStore';
 import { ConnectionStatus } from './components/ConnectionStatus';
 import { TimelineView } from './components/timeline/TimelineView';
 import { GraphView } from './components/graph/GraphView';
-import { Radio, Search, Layers, Clock, Table, Network } from 'lucide-react';
+import { StateInspector } from './components/inspector/StateInspector';
+import { Radio, Search, Layers, Clock, Table, Network, PanelRight } from 'lucide-react';
 
 export const App: React.FC = () => {
   const { spans, status, runId, receivedCount, serverVersion, clearSpans } =
     useSpanStream();
 
-  const { selectedSpanId, selectedNodeId, selectSpan, selectNode } = useSpanStore();
+  const {
+    selectedSpanId,
+    selectedNodeId,
+    isInspectorOpen,
+    selectSpan,
+    selectNode,
+    toggleInspector,
+    setInspectorOpen,
+  } = useSelectionStore();
 
   const [activeTab, setActiveTab] = useState<'timeline' | 'graph' | 'table'>('timeline');
 
@@ -62,153 +71,182 @@ export const App: React.FC = () => {
         />
       </header>
 
-      {/* Main Content: Telemetry & Timeline Views */}
-      <main className="stream-panel">
-        <div className="panel-header">
-          <div>
-            <h2 className="panel-title">Execution Telemetry</h2>
-            <p className="panel-subtitle">
-              Live OpenTelemetry span stream over WebSocket
-            </p>
-          </div>
-
-          {/* View Mode Switcher */}
-          <div className="view-tabs" role="tablist" aria-label="Telemetry View Modes">
-            <button
-              type="button"
-              role="tab"
-              aria-selected={activeTab === 'timeline'}
-              className={`view-tab-btn ${activeTab === 'timeline' ? 'view-tab-active' : ''}`}
-              onClick={() => setActiveTab('timeline')}
-            >
-              <Clock size={14} />
-              <span>Timeline Waterfall</span>
-            </button>
-            <button
-              type="button"
-              role="tab"
-              aria-selected={activeTab === 'graph'}
-              className={`view-tab-btn ${activeTab === 'graph' ? 'view-tab-active' : ''}`}
-              onClick={() => setActiveTab('graph')}
-            >
-              <Network size={14} />
-              <span>Pipeline Graph</span>
-            </button>
-            <button
-              type="button"
-              role="tab"
-              aria-selected={activeTab === 'table'}
-              className={`view-tab-btn ${activeTab === 'table' ? 'view-tab-active' : ''}`}
-              onClick={() => setActiveTab('table')}
-            >
-              <Table size={14} />
-              <span>Raw Stream</span>
-            </button>
-          </div>
-        </div>
-
-        {activeTab === 'timeline' ? (
-          <TimelineView
-            spans={spans}
-            selectedSpanId={selectedSpanId}
-            onSelectSpan={selectSpan}
-          />
-        ) : activeTab === 'graph' ? (
-          <GraphView
-            spans={spans}
-            selectedNodeId={selectedNodeId}
-            selectedSpanId={selectedSpanId}
-            onSelectNode={selectNode}
-            onSelectSpan={selectSpan}
-          />
-        ) : (
-          /* Fallback / Detailed Raw Table View */
-          spans.length === 0 ? (
-            <div className="empty-state">
-              <Radio size={48} className="empty-icon animate-pulse" />
-              <div className="empty-title">Waiting for agent telemetry...</div>
-              <p className="empty-desc">
-                Connect your LangGraph or PydanticAI application to AgentLoupe.
-                Captured spans and execution events will stream here live.
+      {/* Workspace: Main Telemetry View & Collapsible Right Inspector */}
+      <div className="app-workspace-layout">
+        <main className={`stream-panel ${isInspectorOpen ? 'with-inspector' : ''}`}>
+          <div className="panel-header">
+            <div>
+              <h2 className="panel-title">Execution Telemetry</h2>
+              <p className="panel-subtitle">
+                Live OpenTelemetry span stream over WebSocket
               </p>
             </div>
-          ) : (
-            <div className="spans-table-container">
-              <table className="spans-table">
-                <thead>
-                  <tr>
-                    <th>Time</th>
-                    <th>Span Name</th>
-                    <th>Kind</th>
-                    <th>Model / Target</th>
-                    <th>Duration</th>
-                    <th>Status</th>
-                    <th>Span ID</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {spans.map((span) => {
-                    const model =
-                      span.attributes?.['gen_ai.request.model'] ||
-                      span.attributes?.['gen_ai.system'] ||
-                      null;
 
-                    return (
-                      <tr
-                        key={span.span_id}
-                        className={span.span_id === selectedSpanId ? 'timeline-row-selected' : ''}
-                        onClick={() => selectSpan(span.span_id)}
-                        style={{ cursor: 'pointer' }}
-                      >
-                        <td className="mono">{formatTimestamp(span.start_time)}</td>
-                        <td>
-                          <span className="span-name">{span.name}</span>
-                          {span.events && span.events.length > 0 && (
-                            <span
-                              className="stat-sub"
-                              style={{ marginLeft: '0.5rem' }}
-                              title={`${span.events.length} events recorded`}
-                            >
-                              <Layers
-                                size={11}
-                                style={{ display: 'inline', verticalAlign: 'middle', marginRight: 2 }}
-                              />
-                              {span.events.length}
-                            </span>
-                          )}
-                        </td>
-                        <td>{span.kind}</td>
-                        <td>
-                          {model ? (
-                            <span className="badge-model">{model}</span>
-                          ) : (
-                            <span className="stat-muted">—</span>
-                          )}
-                        </td>
-                        <td className="mono">
-                          {formatDuration(span.start_time, span.end_time)}
-                        </td>
-                        <td>
-                          <span
-                            className={`span-status-tag ${getStatusTagClass(
-                              span.status
-                            )}`}
-                          >
-                            {span.status || 'UNSET'}
-                          </span>
-                        </td>
-                        <td className="mono stat-sub" title={span.span_id}>
-                          {span.span_id.substring(0, 8)}…
-                        </td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
+            <div className="panel-header-controls">
+              {/* View Mode Switcher */}
+              <div className="view-tabs" role="tablist" aria-label="Telemetry View Modes">
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={activeTab === 'timeline'}
+                  className={`view-tab-btn ${activeTab === 'timeline' ? 'view-tab-active' : ''}`}
+                  onClick={() => setActiveTab('timeline')}
+                >
+                  <Clock size={14} />
+                  <span>Timeline Waterfall</span>
+                </button>
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={activeTab === 'graph'}
+                  className={`view-tab-btn ${activeTab === 'graph' ? 'view-tab-active' : ''}`}
+                  onClick={() => setActiveTab('graph')}
+                >
+                  <Network size={14} />
+                  <span>Pipeline Graph</span>
+                </button>
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={activeTab === 'table'}
+                  className={`view-tab-btn ${activeTab === 'table' ? 'view-tab-active' : ''}`}
+                  onClick={() => setActiveTab('table')}
+                >
+                  <Table size={14} />
+                  <span>Raw Stream</span>
+                </button>
+              </div>
+
+              {/* Inspector Drawer Toggle Button */}
+              <button
+                type="button"
+                className={`inspector-toggle-btn ${isInspectorOpen ? 'active' : ''}`}
+                onClick={toggleInspector}
+                title={isInspectorOpen ? 'Collapse Inspector Drawer' : 'Open State Inspector'}
+                aria-label={isInspectorOpen ? 'Collapse Inspector' : 'Open Inspector'}
+              >
+                <PanelRight size={14} />
+                <span>Inspector</span>
+              </button>
             </div>
-          )
+          </div>
+
+          {activeTab === 'timeline' ? (
+            <TimelineView
+              spans={spans}
+              selectedSpanId={selectedSpanId}
+              onSelectSpan={selectSpan}
+            />
+          ) : activeTab === 'graph' ? (
+            <GraphView
+              spans={spans}
+              selectedNodeId={selectedNodeId}
+              selectedSpanId={selectedSpanId}
+              onSelectNode={selectNode}
+              onSelectSpan={selectSpan}
+            />
+          ) : (
+            /* Fallback / Detailed Raw Table View */
+            spans.length === 0 ? (
+              <div className="empty-state">
+                <Radio size={48} className="empty-icon animate-pulse" />
+                <div className="empty-title">Waiting for agent telemetry...</div>
+                <p className="empty-desc">
+                  Connect your LangGraph or PydanticAI application to AgentLoupe.
+                  Captured spans and execution events will stream here live.
+                </p>
+              </div>
+            ) : (
+              <div className="spans-table-container">
+                <table className="spans-table">
+                  <thead>
+                    <tr>
+                      <th>Time</th>
+                      <th>Span Name</th>
+                      <th>Kind</th>
+                      <th>Model / Target</th>
+                      <th>Duration</th>
+                      <th>Status</th>
+                      <th>Span ID</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {spans.map((span) => {
+                      const model =
+                        span.attributes?.['gen_ai.request.model'] ||
+                        span.attributes?.['gen_ai.system'] ||
+                        null;
+
+                      return (
+                        <tr
+                          key={span.span_id}
+                          className={span.span_id === selectedSpanId ? 'timeline-row-selected' : ''}
+                          onClick={() => selectSpan(span.span_id)}
+                          style={{ cursor: 'pointer' }}
+                        >
+                          <td className="mono">{formatTimestamp(span.start_time)}</td>
+                          <td>
+                            <span className="span-name">{span.name}</span>
+                            {span.events && span.events.length > 0 && (
+                              <span
+                                className="stat-sub"
+                                style={{ marginLeft: '0.5rem' }}
+                                title={`${span.events.length} events recorded`}
+                              >
+                                <Layers
+                                  size={11}
+                                  style={{ display: 'inline', verticalAlign: 'middle', marginRight: 2 }}
+                                />
+                                {span.events.length}
+                              </span>
+                            )}
+                          </td>
+                          <td>{span.kind}</td>
+                          <td>
+                            {model ? (
+                              <span className="badge-model">{model}</span>
+                            ) : (
+                              <span className="stat-muted">—</span>
+                            )}
+                          </td>
+                          <td className="mono">
+                            {formatDuration(span.start_time, span.end_time)}
+                          </td>
+                          <td>
+                            <span
+                              className={`span-status-tag ${getStatusTagClass(
+                                span.status
+                              )}`}
+                            >
+                              {span.status || 'UNSET'}
+                            </span>
+                          </td>
+                          <td className="mono stat-sub" title={span.span_id}>
+                            {span.span_id.substring(0, 8)}…
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            )
+          )}
+        </main>
+
+        {/* Persistent Collapsible State Inspector Drawer */}
+        {isInspectorOpen && (
+          <aside className="state-inspector-drawer" aria-label="State Inspector Drawer">
+            <StateInspector
+              spans={spans}
+              selectedSpanId={selectedSpanId}
+              selectedNodeId={selectedNodeId}
+              isOpen={isInspectorOpen}
+              onClose={() => setInspectorOpen(false)}
+            />
+          </aside>
         )}
-      </main>
+      </div>
     </div>
   );
 };
