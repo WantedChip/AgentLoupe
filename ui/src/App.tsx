@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { useSpanStream } from './hooks/useSpanStream';
 import { useSelectionStore } from './state/selectionStore';
 import { ConnectionStatus } from './components/ConnectionStatus';
+import { UsageCounter } from './components/usage/UsageCounter';
 import { TimelineView } from './components/timeline/TimelineView';
 import { GraphView } from './components/graph/GraphView';
 import { StateInspector } from './components/inspector/StateInspector';
@@ -61,14 +62,17 @@ export const App: React.FC = () => {
           </div>
         </div>
 
-        <ConnectionStatus
-          status={status}
-          receivedCount={receivedCount}
-          spanCount={spans.length}
-          runId={runId}
-          serverVersion={serverVersion}
-          onClear={clearSpans}
-        />
+        <div className="header-actions">
+          <UsageCounter />
+          <ConnectionStatus
+            status={status}
+            receivedCount={receivedCount}
+            spanCount={spans.length}
+            runId={runId}
+            serverVersion={serverVersion}
+            onClear={clearSpans}
+          />
+        </div>
       </header>
 
       {/* Workspace: Main Telemetry View & Collapsible Right Inspector */}
