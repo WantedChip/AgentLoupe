@@ -19,3 +19,17 @@ ui/node_modules/
 ui/dist/
 *.tsbuildinfo
 
+# Landing Page (Astro / React / Vite)
+landing-page/node_modules/
+landing-page/dist/
+landing-page/.astro/
+landing-page/.vite/
+
+# Local Environment Variables & Secrets
+landing-page/.env
+landing-page/.env.*
+!landing-page/.env.example
+
+# Package Manager Logs
+landing-page/*-debug.log*
+landing-page/pnpm-debug.log*

@@ -1,0 +1,158 @@
+---
+import { Check, X, Minus } from 'lucide-react';
+
+interface ComparisonRow {
+  feature: string;
+  category: string;
+  agentloupe: boolean | string;
+  langgraphStudio: boolean | string;
+  langfuse: boolean | string;
+  logfire: boolean | string;
+}
+
+const rows: ComparisonRow[] = [
+  {
+    feature: 'Zero-Infra Local SQLite WAL',
+    category: 'Architecture',
+    agentloupe: true,
+    langgraphStudio: false,
+    langfuse: false, // Requires Postgres + ClickHouse
+    logfire: false, // Requires Cloud
+  },
+  {
+    feature: 'Decision Rationale Capture (No LLM Calls)',
+    category: 'Observability',
+    agentloupe: true,
+    langgraphStudio: 'Partial',
+    langfuse: false,
+    logfire: false,
+  },
+  {
+    feature: 'W3C MCP Traceparent Header (SEP-414)',
+    category: 'Tooling',
+    agentloupe: true,
+    langgraphStudio: false,
+    langfuse: false,
+    logfire: false,
+  },
+  {
+    feature: 'Step Rewind & Myers State LCS Diff',
+    category: 'Debugging',
+    agentloupe: true,
+    langgraphStudio: 'LangGraph only',
+    langfuse: false,
+    logfire: false,
+  },
+  {
+    feature: 'Multi-Framework (LangGraph, PydanticAI, CrewAI)',
+    category: 'Ecosystem',
+    agentloupe: true,
+    langgraphStudio: 'LangGraph only',
+    langfuse: true,
+    logfire: 'Pydantic only',
+  },
+  {
+    feature: '100% Offline Air-Gapped Operation',
+    category: 'Privacy',
+    agentloupe: true,
+    langgraphStudio: 'Partial',
+    langfuse: 'Self-host only',
+    logfire: false,
+  },
+  {
+    feature: 'Permissive MIT Open Source',
+    category: 'Licensing',
+    agentloupe: true,
+    langgraphStudio: false, // Proprietary
+    langfuse: 'MIT / EE',
+    logfire: false, // Proprietary Cloud
+  },
+];
+---
+
+<section id="comparison" class="py-20 border-t border-white/5 relative">
+  <div class="max-w-6xl mx-auto px-4 sm:px-6">
+    <div class="text-center max-w-2xl mx-auto mb-14">
+      <div class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-cyan-500/10 border border-cyan-500/30 text-cyan-300 font-mono text-xs mb-3">
+        <span>Head-to-Head Comparison</span>
+      </div>
+      <h2 class="text-2xl sm:text-3xl font-bold tracking-tight text-white">
+        Why Developers Choose AgentLoupe
+      </h2>
+      <p class="mt-2 text-sm text-zinc-400">
+        Unlike cloud-only dashboards that require heavy Docker infrastructure or credit cards, AgentLoupe gives you instant local x-ray vision.
+      </p>
+    </div>
+
+    {/* Responsive Comparison Table Container */}
+    <div class="overflow-x-auto rounded-2xl border border-white/10 bg-zinc-900/60 backdrop-blur-md shadow-2xl">
+      <table class="w-full text-left text-xs border-collapse">
+        <thead>
+          <tr class="border-b border-white/10 bg-zinc-950/80 font-mono text-zinc-300">
+            <th class="py-4 px-5 font-semibold text-white">Capability</th>
+            <th class="py-4 px-4 text-cyan-400 font-bold bg-cyan-950/20 border-x border-cyan-500/20 text-center">
+              AgentLoupe (Local)
+            </th>
+            <th class="py-4 px-4 text-zinc-400 font-medium text-center">LangGraph Studio</th>
+            <th class="py-4 px-4 text-zinc-400 font-medium text-center">Langfuse</th>
+            <th class="py-4 px-4 text-zinc-400 font-medium text-center">Pydantic Logfire</th>
+          </tr>
+        </thead>
+        <tbody class="divide-y divide-white/5">
+          {rows.map((row) => (
+            <tr class="hover:bg-white/[0.02] transition-colors">
+              <td class="py-3.5 px-5 font-medium text-zinc-200">
+                <span class="text-zinc-500 font-mono text-[10px] block">{row.category}</span>
+                {row.feature}
+              </td>
+
+              {/* AgentLoupe Column */}
+              <td class="py-3.5 px-4 text-center bg-cyan-950/15 border-x border-cyan-500/20 font-bold text-emerald-400 font-mono">
+                {row.agentloupe === true ? (
+                  <span class="inline-flex items-center gap-1 text-emerald-400">
+                    <Check className="w-4 h-4 inline" /> Yes
+                  </span>
+                ) : (
+                  <span>{row.agentloupe}</span>
+                )}
+              </td>
+
+              {/* LangGraph Studio */}
+              <td class="py-3.5 px-4 text-center text-zinc-400 font-mono">
+                {row.langgraphStudio === true ? (
+                  <Check className="w-4 h-4 text-emerald-400 mx-auto" />
+                ) : row.langgraphStudio === false ? (
+                  <X className="w-4 h-4 text-rose-500/70 mx-auto" />
+                ) : (
+                  <span class="text-zinc-400 text-[11px]">{row.langgraphStudio}</span>
+                )}
+              </td>
+
+              {/* Langfuse */}
+              <td class="py-3.5 px-4 text-center text-zinc-400 font-mono">
+                {row.langfuse === true ? (
+                  <Check className="w-4 h-4 text-emerald-400 mx-auto" />
+                ) : row.langfuse === false ? (
+                  <X className="w-4 h-4 text-rose-500/70 mx-auto" />
+                ) : (
+                  <span class="text-zinc-400 text-[11px]">{row.langfuse}</span>
+                )}
+              </td>
+
+              {/* Logfire */}
+              <td class="py-3.5 px-4 text-center text-zinc-400 font-mono">
+                {row.logfire === true ? (
+                  <Check className="w-4 h-4 text-emerald-400 mx-auto" />
+                ) : row.logfire === false ? (
+                  <X className="w-4 h-4 text-rose-500/70 mx-auto" />
+                ) : (
+                  <span class="text-zinc-400 text-[11px]">{row.logfire}</span>
+                )}
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  </div>
+</section>

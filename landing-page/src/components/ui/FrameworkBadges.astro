@@ -1,0 +1,99 @@
+---
+interface Framework {
+  name: string;
+  version: string;
+  status: string;
+  snippet: string;
+  accent: string;
+  description: string;
+}
+
+const frameworks: Framework[] = [
+  {
+    name: 'LangGraph',
+    version: '>= 0.2.20 (v1.x ready)',
+    status: 'Native Callback & Checkpointer',
+    snippet: 'callbacks=[AgentLoupeCallbackHandler()]',
+    accent: 'border-cyan-500/40 text-cyan-400 bg-cyan-500/10',
+    description: 'Graph DAG auto-layout, conditional edge rationale capture, state channel Myers diff, and pause/fork support.'
+  },
+  {
+    name: 'PydanticAI',
+    version: '>= 0.1.0 (V2 Native)',
+    status: 'Automated Instrumentation Hook',
+    snippet: 'Instrumentation.wrap_run(agent)',
+    accent: 'border-emerald-500/40 text-emerald-400 bg-emerald-500/10',
+    description: 'Structured model reasoning extraction, dependency injection capture, and zero-overhead span exporting.'
+  },
+  {
+    name: 'CrewAI',
+    version: '>= 0.80.0',
+    status: 'Multi-Agent Hierarchy',
+    snippet: 'loupe.instrument_crew(my_crew)',
+    accent: 'border-purple-500/40 text-purple-400 bg-purple-500/10',
+    description: 'Autonomous agent role boundary transitions, task delegation tracking, and hierarchical execution trees.'
+  },
+  {
+    name: 'AutoGen',
+    version: '>= 0.4.0',
+    status: 'Conversational Swarm',
+    snippet: 'LoupeAutoGenTracer()',
+    accent: 'border-amber-500/40 text-amber-400 bg-amber-500/10',
+    description: 'GroupChat manager turn transitions, speaker selection rationales, and conversation session grouping.'
+  },
+  {
+    name: 'OpenAI Agents SDK',
+    version: 'Frontier 2026',
+    status: 'OTel OTLP Ingestion',
+    snippet: 'export OTEL_EXPORTER_OTLP_ENDPOINT=http://127.0.0.1:8000',
+    accent: 'border-blue-500/40 text-blue-400 bg-blue-500/10',
+    description: 'Zero code modification. Direct standard OTLP/HTTP /v1/traces streaming into local SQLite storage.'
+  }
+];
+---
+
+<section id="frameworks" class="py-16 border-t border-white/5 relative">
+  <div class="max-w-6xl mx-auto px-4 sm:px-6">
+    <div class="text-center max-w-2xl mx-auto mb-12">
+      <div class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-cyan-500/10 border border-cyan-500/30 text-cyan-300 font-mono text-xs mb-3">
+        <span>Verified Multi-Agent Ecosystem</span>
+      </div>
+      <h2 class="text-2xl sm:text-3xl font-bold tracking-tight text-white">
+        Built for Modern Agent Frameworks
+      </h2>
+      <p class="mt-2 text-sm text-zinc-400">
+        AgentLoupe operates purely on OpenTelemetry semantic conventions. Seamlessly plug into your favorite orchestration runtime.
+      </p>
+    </div>
+
+    <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
+      {frameworks.map((fw) => (
+        <div class="p-5 rounded-2xl bg-zinc-900/50 border border-white/10 hover:border-white/20 transition-all backdrop-blur-sm flex flex-col justify-between group">
+          <div>
+            <div class="flex items-center justify-between mb-3">
+              <h3 class="text-lg font-semibold text-white group-hover:text-cyan-400 transition-colors">
+                {fw.name}
+              </h3>
+              <span class={`text-[10px] font-mono px-2 py-0.5 rounded-full border ${fw.accent}`}>
+                {fw.status}
+              </span>
+            </div>
+
+            <div class="text-xs font-mono text-zinc-500 mb-2">
+              Version: <span class="text-zinc-300">{fw.version}</span>
+            </div>
+
+            <p class="text-xs text-zinc-400 leading-relaxed mb-4">
+              {fw.description}
+            </p>
+          </div>
+
+          <div class="p-2.5 rounded-lg bg-zinc-950 border border-white/5 font-mono text-[11px] text-zinc-300 overflow-x-auto">
+            <span class="text-zinc-500 select-none">&gt; </span>
+            <code>{fw.snippet}</code>
+          </div>
+        </div>
+      ))}
+    </div>
+  </div>
+</section>

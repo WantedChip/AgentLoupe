@@ -1,0 +1,113 @@
+---
+import { Terminal, ShieldCheck } from 'lucide-react';
+---
+
+<footer class="border-t border-white/5 bg-zinc-950 py-16 text-zinc-400 text-xs">
+  <div class="max-w-6xl mx-auto px-4 sm:px-6">
+    {/* Open Source Banner & Community Links */}
+    <div class="mb-14 p-6 sm:p-8 rounded-3xl bg-zinc-900/60 border border-white/10 flex flex-col md:flex-row items-center justify-between gap-6 relative overflow-hidden backdrop-blur-md">
+      <div class="max-w-xl text-center md:text-left">
+        <div class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-emerald-500/10 text-emerald-400 font-mono text-[11px] mb-2 border border-emerald-500/20">
+          <ShieldCheck className="w-3.5 h-3.5" />
+          <span>100% Free &amp; Open Source (MIT License)</span>
+        </div>
+        <h3 class="text-xl sm:text-2xl font-bold text-white tracking-tight">
+          Inspect your agent workflows with zero lock-in.
+        </h3>
+        <p class="mt-2 text-xs text-zinc-400 leading-relaxed">
+          AgentLoupe runs 100% on your local machine. Your proprietary system prompts, embeddings, and API keys never touch an external cloud server.
+        </p>
+      </div>
+
+      <div class="flex flex-wrap items-center gap-3">
+        <a
+          href="https://github.com/agentloupe/agentloupe"
+          target="_blank"
+          rel="noopener noreferrer"
+          class="flex items-center gap-2 px-4 py-2.5 rounded-xl bg-zinc-800 hover:bg-zinc-700 text-white font-medium transition-colors border border-white/10"
+        >
+          <svg class="w-4 h-4 text-zinc-300 fill-current" viewBox="0 0 24 24">
+            <path fill-rule="evenodd" clip-rule="evenodd" d="M12 2C6.477 2 2 6.484 2 12.017c0 4.425 2.865 8.18 6.839 9.504.5.092.682-.217.682-.483 0-.237-.008-.868-.013-1.703-2.782.605-3.369-1.343-3.369-1.343-.454-1.158-1.11-1.466-1.11-1.466-.908-.62.069-.608.069-.608 1.003.07 1.53 1.032 1.53 1.032.892 1.53 2.341 1.088 2.91.832.092-.647.35-1.088.636-1.338-2.22-.253-4.555-1.113-4.555-4.951 0-1.093.39-1.988 1.029-2.688-.103-.253-.446-1.272.098-2.65 0 0 .84-.27 2.75 1.026A9.564 9.564 0 0112 6.844c.85.004 1.705.115 2.504.337 1.909-1.296 2.747-1.027 2.747-1.027.546 1.379.202 2.398.1 2.651.64.7 1.028 1.595 1.028 2.688 0 3.848-2.339 4.695-4.566 4.943.359.309.678.92.678 1.855 0 1.338-.012 2.419-.012 2.747 0 .268.18.58.688.482A10.019 10.019 0 0022 12.017C22 6.484 17.522 2 12 2z" />
+          </svg>
+          <span>Star on GitHub</span>
+        </a>
+        <a
+          href="https://pypi.org/project/agentloupe/"
+          target="_blank"
+          rel="noopener noreferrer"
+          class="flex items-center gap-2 px-4 py-2.5 rounded-xl bg-cyan-500/10 hover:bg-cyan-500/20 text-cyan-300 font-mono border border-cyan-500/30 transition-colors"
+        >
+          <Terminal className="w-4 h-4 text-cyan-400" />
+          <span>PyPI v1.0.0</span>
+        </a>
+      </div>
+    </div>
+
+    {/* Footer Navigation Columns */}
+    <div class="grid grid-cols-2 sm:grid-cols-4 gap-8 mb-12">
+      <div>
+        <h4 class="text-white font-semibold font-mono mb-3">Product</h4>
+        <ul class="space-y-2">
+          <li><a href="#features" class="hover:text-cyan-400 transition-colors">Features</a></li>
+          <li><a href="#quickstart" class="hover:text-cyan-400 transition-colors">Quickstart</a></li>
+          <li><a href="#frameworks" class="hover:text-cyan-400 transition-colors">Frameworks</a></li>
+          <li><a href="#comparison" class="hover:text-cyan-400 transition-colors">Comparison</a></li>
+          <li><a href="http://127.0.0.1:8000" target="_blank" rel="noopener noreferrer" class="hover:text-cyan-400 transition-colors">Local Web UI</a></li>
+        </ul>
+      </div>
+
+      <div>
+        <h4 class="text-white font-semibold font-mono mb-3">Integrations</h4>
+        <ul class="space-y-2 font-mono text-[11px]">
+          <li><a href="#frameworks" class="hover:text-cyan-400 transition-colors">LangGraph (Pregel)</a></li>
+          <li><a href="#frameworks" class="hover:text-cyan-400 transition-colors">PydanticAI (V2)</a></li>
+          <li><a href="#frameworks" class="hover:text-cyan-400 transition-colors">CrewAI (Swarm)</a></li>
+          <li><a href="#frameworks" class="hover:text-cyan-400 transition-colors">Model Context Protocol (MCP)</a></li>
+          <li><a href="#frameworks" class="hover:text-cyan-400 transition-colors">OpenTelemetry (OTLP)</a></li>
+        </ul>
+      </div>
+
+      <div>
+        <h4 class="text-white font-semibold font-mono mb-3">Resources</h4>
+        <ul class="space-y-2">
+          <li><a href="https://github.com/agentloupe/agentloupe" target="_blank" rel="noopener noreferrer" class="hover:text-cyan-400 transition-colors">GitHub Repository</a></li>
+          <li><a href="https://pypi.org/project/agentloupe/" target="_blank" rel="noopener noreferrer" class="hover:text-cyan-400 transition-colors">PyPI Package</a></li>
+          <li><a href="https://marketplace.visualstudio.com" target="_blank" rel="noopener noreferrer" class="hover:text-cyan-400 transition-colors">VS Code Extension</a></li>
+          <li><a href="https://github.com/agentloupe/agentloupe/blob/main/CHANGELOG.md" target="_blank" rel="noopener noreferrer" class="hover:text-cyan-400 transition-colors">Changelog</a></li>
+        </ul>
+      </div>
+
+      <div>
+        <h4 class="text-white font-semibold font-mono mb-3">Architecture</h4>
+        <ul class="space-y-2 text-[11px]">
+          <li class="flex items-center gap-1.5 text-zinc-400">
+            <span class="w-1.5 h-1.5 rounded-full bg-cyan-400"></span>
+            <span>SQLite WAL Storage</span>
+          </li>
+          <li class="flex items-center gap-1.5 text-zinc-400">
+            <span class="w-1.5 h-1.5 rounded-full bg-emerald-400"></span>
+            <span>OTel GenAI v1.42+</span>
+          </li>
+          <li class="flex items-center gap-1.5 text-zinc-400">
+            <span class="w-1.5 h-1.5 rounded-full bg-purple-400"></span>
+            <span>Welford O(1) Anomaly</span>
+          </li>
+          <li class="flex items-center gap-1.5 text-zinc-400">
+            <span class="w-1.5 h-1.5 rounded-full bg-rose-400"></span>
+            <span>FastAPI Lazy Server</span>
+          </li>
+        </ul>
+      </div>
+    </div>
+
+    {/* Bottom Legal & Attribution */}
+    <div class="pt-8 border-t border-white/5 flex flex-col sm:flex-row items-center justify-between gap-4 font-mono text-[11px] text-zinc-500">
+      <div>
+        &copy; 2026 AgentLoupe Contributors. Released under the MIT License.
+      </div>
+      <div class="flex items-center gap-1 text-zinc-400">
+        <span>Engineered with WebGPU, Astro &amp; React</span>
+      </div>
+    </div>
+  </div>
+</footer>

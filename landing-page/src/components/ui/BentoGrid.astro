@@ -1,0 +1,45 @@
+---
+import DecisionRationaleCard from './DecisionRationaleCard';
+import McpTracingCard from './McpTracingCard';
+import ReplayScrubberCard from './ReplayScrubberCard';
+import VsCodeGutterCard from './VsCodeGutterCard';
+---
+
+<section id="features" class="py-20 border-t border-white/5 relative">
+  <div class="max-w-6xl mx-auto px-4 sm:px-6">
+    <div class="text-center max-w-2xl mx-auto mb-14">
+      <div class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-cyan-500/10 border border-cyan-500/30 text-cyan-300 font-mono text-xs mb-3">
+        <span>Deep Observability Primitives</span>
+      </div>
+      <h2 class="text-2xl sm:text-3xl font-bold tracking-tight text-white">
+        Engineered for Complex Agent Architectures
+      </h2>
+      <p class="mt-2 text-sm text-zinc-400">
+        Every feature is designed from first principles: 100% attribute-driven OpenTelemetry spans, zero synthetic overhead, and lightning-fast local SQLite queries.
+      </p>
+    </div>
+
+    {/* Bento 2x2 Grid */}
+    <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+      {/* Card 1: Decision Rationale */}
+      <div class="h-full">
+        <DecisionRationaleCard client:visible />
+      </div>
+
+      {/* Card 2: MCP Tool Tracing */}
+      <div class="h-full">
+        <McpTracingCard client:visible />
+      </div>
+
+      {/* Card 3: Zero-Infra Replay */}
+      <div class="h-full">
+        <ReplayScrubberCard client:visible />
+      </div>
+
+      {/* Card 4: In-Editor VS Code Gutter */}
+      <div class="h-full">
+        <VsCodeGutterCard client:visible />
+      </div>
+    </div>
+  </div>
+</section>
