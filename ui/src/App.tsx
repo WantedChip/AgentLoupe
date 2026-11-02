@@ -13,10 +13,12 @@ import { GraphView } from './components/graph/GraphView';
 import { RunDiffView } from './components/diff/RunDiffView';
 import { StateInspector } from './components/inspector/StateInspector';
 import { ForkModal } from './components/fork/ForkModal';
+import { SettingsModal } from './components/common/SettingsModal';
 import { SessionBar } from './components/session/SessionBar';
 import { useSessionStore } from './state/sessionStore';
+import { useSettingsStore } from './state/settingsStore';
 import { Span } from './types/span';
-import { Radio, Search, Layers, Clock, Table, Network, PanelRight, GitCompare } from 'lucide-react';
+import { Radio, Search, Layers, Clock, Table, Network, PanelRight, GitCompare, Shield, ShieldCheck } from 'lucide-react';
 
 export const App: React.FC = () => {
   const { spans, status, runId, receivedCount, serverVersion, clearSpans } =
@@ -54,6 +56,14 @@ export const App: React.FC = () => {
   const [activeTab, setActiveTab] = useState<'timeline' | 'graph' | 'table' | 'diff'>('timeline');
   const [diffRunA, setDiffRunA] = useState<string | null>(null);
   const [diffRunB, setDiffRunB] = useState<string | null>(null);
+
+  const [isSettingsOpen, setIsSettingsOpen] = useState<boolean>(false);
+  const redactionEnabled = useSettingsStore((state) => state.redactionEnabled);
+  const fetchSettings = useSettingsStore((state) => state.fetchSettings);
+
+  useEffect(() => {
+    fetchSettings();
+  }, [fetchSettings]);
 
   const [isForkModalOpen, setIsForkModalOpen] = useState<boolean>(false);
   const [forkTarget, setForkTarget] = useState<{
@@ -144,6 +154,25 @@ export const App: React.FC = () => {
             runId={runId || (spans.length > 0 ? spans[0].run_id : null)}
             disabled={spans.length === 0}
           />
+          <button
+            type="button"
+            className={`settings-trigger-btn ${redactionEnabled ? 'redaction-active' : ''}`}
+            onClick={() => setIsSettingsOpen(true)}
+            title={
+              redactionEnabled
+                ? 'Privacy Settings: PII Redaction is ACTIVE'
+                : 'Privacy Settings: PII Redaction is disabled'
+            }
+            aria-label="Open Privacy and Settings"
+          >
+            {redactionEnabled ? (
+              <ShieldCheck size={14} className="text-emerald" />
+            ) : (
+              <Shield size={14} />
+            )}
+            <span>Privacy</span>
+            {redactionEnabled && <span className="settings-active-dot" />}
+          </button>
           <ConnectionStatus
             status={status}
             receivedCount={receivedCount}
@@ -374,6 +403,12 @@ export const App: React.FC = () => {
           initialState={forkTarget.initialState}
         />
       )}
+
+      {/* Settings & Privacy Modal */}
+      <SettingsModal
+        isOpen={isSettingsOpen}
+        onClose={() => setIsSettingsOpen(false)}
+      />
     </div>
   );
 };

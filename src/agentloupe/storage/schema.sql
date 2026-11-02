@@ -126,5 +126,13 @@ CREATE TABLE IF NOT EXISTS session_runs (
 CREATE INDEX IF NOT EXISTS idx_session_runs_session_id ON session_runs(session_id);
 CREATE INDEX IF NOT EXISTS idx_session_runs_created_at ON session_runs(created_at);
 
+-- Phase v0.5.4 Foundation: Settings Storage (PII Redaction & System Preferences)
+CREATE TABLE IF NOT EXISTS settings (
+    key TEXT PRIMARY KEY,
+    value TEXT NOT NULL,
+    updated_at INTEGER NOT NULL
+);
+
+
 
 

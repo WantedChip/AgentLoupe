@@ -16,7 +16,9 @@ import {
   Compass,
   ArrowRight,
   AlertTriangle,
+  Shield,
 } from 'lucide-react';
+import { renderStringWithRedaction } from './AttributeTree';
 import { useBreakpointStore, hasBreakpoint } from '../../state/breakpointStore';
 import { useAnomalyStore } from '../../state/anomalyStore';
 import {
@@ -108,6 +110,15 @@ export const SpanHeader: React.FC<SpanHeaderProps> = ({
     (span.attributes?.['gen_ai.system'] as string) ||
     null;
 
+  const hasRedaction = useMemo(() => {
+    try {
+      const str = JSON.stringify(span.attributes || {});
+      return str.includes('[REDACTED:');
+    } catch {
+      return false;
+    }
+  }, [span.attributes]);
+
   const eventCount = span.events?.length || 0;
 
   const handleCopy = async () => {
@@ -141,6 +152,15 @@ export const SpanHeader: React.FC<SpanHeaderProps> = ({
           <h3 className="inspector-span-name" title={span.name}>
             {span.name}
           </h3>
+          {hasRedaction && (
+            <span
+              className="inspector-redacted-badge"
+              title="PII Redacted: sensitive values were stripped pre-storage"
+            >
+              <Shield size={11} className="text-rose" />
+              <span>Redacted</span>
+            </span>
+          )}
         </div>
 
         <div className="inspector-header-actions">
@@ -298,7 +318,7 @@ export const SpanHeader: React.FC<SpanHeaderProps> = ({
             </div>
           </div>
           <div className="inspector-rationale-body">
-            <p className="rationale-text">{activeRationale.reason}</p>
+            <p className="rationale-text">{renderStringWithRedaction(activeRationale.reason)}</p>
           </div>
         </div>
       )}

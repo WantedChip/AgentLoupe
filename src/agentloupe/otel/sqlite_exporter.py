@@ -25,6 +25,11 @@ from agentloupe.otel.semconv import (
     AGENTLOUPE_SESSION_ID,
     AGENTLOUPE_SESSION_LABEL,
 )
+from agentloupe.redaction.pipeline import (
+    get_redaction_config,
+    redact_attributes,
+    redact_text,
+)
 from agentloupe.storage.db import (
     get_connection,
     get_db_path,
@@ -81,6 +86,8 @@ class SQLiteSpanExporter(SpanExporter):
         if not spans:
             return SpanExportResult.SUCCESS
 
+        redaction_cfg = get_redaction_config(db_path=self._conn)
+
         span_rows = []
         event_rows = []
         rationale_rows = []
@@ -103,14 +110,31 @@ class SQLiteSpanExporter(SpanExporter):
                 if hasattr(span.status.status_code, "name")
                 else str(span.status.status_code)
             )
-            status_desc = span.status.description
 
-            resource_json = (
-                _serialize_dict(span.resource.attributes)
-                if span.resource and span.resource.attributes
-                else "{}"
-            )
-            attributes_json = _serialize_dict(span.attributes)
+            raw_attrs = span.attributes or {}
+            if redaction_cfg.enabled:
+                attrs = redact_attributes(dict(raw_attrs), config=redaction_cfg)
+                res_attrs = (
+                    redact_attributes(dict(span.resource.attributes), config=redaction_cfg)
+                    if span.resource and span.resource.attributes
+                    else {}
+                )
+                resource_json = _serialize_dict(res_attrs)
+                status_desc = (
+                    redact_text(span.status.description, config=redaction_cfg)
+                    if span.status.description
+                    else None
+                )
+            else:
+                attrs = raw_attrs
+                resource_json = (
+                    _serialize_dict(span.resource.attributes)
+                    if span.resource and span.resource.attributes
+                    else "{}"
+                )
+                status_desc = span.status.description
+
+            attributes_json = _serialize_dict(attrs)
 
             span_rows.append((
                 trace_id_str,
@@ -127,7 +151,10 @@ class SQLiteSpanExporter(SpanExporter):
             ))
 
             for event in span.events:
-                ev_attrs_json = _serialize_dict(event.attributes)
+                ev_attrs = event.attributes or {}
+                if redaction_cfg.enabled:
+                    ev_attrs = redact_attributes(dict(ev_attrs), config=redaction_cfg)
+                ev_attrs_json = _serialize_dict(ev_attrs)
                 event_rows.append((
                     span_id_str,
                     event.name,
@@ -135,8 +162,7 @@ class SQLiteSpanExporter(SpanExporter):
                     ev_attrs_json,
                 ))
 
-            # Inspect span attributes for decision rationale
-            attrs = span.attributes or {}
+            # Inspect span attributes for decision rationale (using redacted attrs if enabled)
             reason = attrs.get(AGENTLOUPE_DECISION_REASON)
             selected_edge = attrs.get(AGENTLOUPE_DECISION_SELECTED_EDGE)
             confidence = attrs.get(AGENTLOUPE_DECISION_CONFIDENCE)

@@ -690,6 +690,7 @@ def get_all_node_baselines(
 
 
 
+
 @dataclass
 class AnomalyFlagRecord:
     """Represents a persisted anomaly flag (statistical spike or runaway loop)."""
@@ -840,6 +841,7 @@ def get_anomaly_flags_for_run(
 
 
 
+
 def get_anomaly_flags_by_type(
     flag_type: str,
     db_path: str | Path | sqlite3.Connection | None = None,
@@ -884,6 +886,7 @@ def get_anomaly_flags_by_type(
 
 
 
+
 def get_all_anomaly_flags(
     db_path: str | Path | sqlite3.Connection | None = None,
 ) -> list[AnomalyFlagRecord]:
@@ -922,6 +925,8 @@ def get_all_anomaly_flags(
     finally:
         if should_close:
             conn.close()
+
+
 
 
 def get_span_details(
@@ -1353,6 +1358,85 @@ def list_sessions(
     finally:
         if should_close:
             conn.close()
+
+
+def get_setting(
+    key: str,
+    default: str | None = None,
+    db_path: str | Path | sqlite3.Connection | None = None,
+) -> str | None:
+    """Retrieve a setting value from SQLite settings table."""
+    should_close = False
+    if isinstance(db_path, sqlite3.Connection):
+        conn = db_path
+    else:
+        init_db(db_path)
+        conn = get_connection(db_path)
+        should_close = True
+    try:
+        cursor = conn.execute(
+            "SELECT value FROM settings WHERE key = ?;",
+            (str(key),),
+        )
+        row = cursor.fetchone()
+        if row is not None:
+            return row["value"]
+        return default
+    finally:
+        if should_close:
+            conn.close()
+
+
+def set_setting(
+    key: str,
+    value: str,
+    db_path: str | Path | sqlite3.Connection | None = None,
+) -> None:
+    """Upsert a setting key-value pair in SQLite settings table."""
+    should_close = False
+    if isinstance(db_path, sqlite3.Connection):
+        conn = db_path
+    else:
+        init_db(db_path)
+        conn = get_connection(db_path)
+        should_close = True
+    try:
+        now_ms = int(time.time() * 1000)
+        with conn:
+            conn.execute(
+                """
+                INSERT INTO settings (key, value, updated_at)
+                VALUES (?, ?, ?)
+                ON CONFLICT(key) DO UPDATE SET
+                    value = excluded.value,
+                    updated_at = excluded.updated_at;
+                """,
+                (str(key), str(value), now_ms),
+            )
+    finally:
+        if should_close:
+            conn.close()
+
+
+def get_all_settings(
+    db_path: str | Path | sqlite3.Connection | None = None,
+) -> dict[str, str]:
+    """Retrieve all stored settings as a dictionary."""
+    should_close = False
+    if isinstance(db_path, sqlite3.Connection):
+        conn = db_path
+    else:
+        init_db(db_path)
+        conn = get_connection(db_path)
+        should_close = True
+    try:
+        cursor = conn.execute("SELECT key, value FROM settings;")
+        rows = cursor.fetchall()
+        return {r["key"]: r["value"] for r in rows}
+    finally:
+        if should_close:
+            conn.close()
+
 
 
 

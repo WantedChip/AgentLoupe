@@ -233,6 +233,53 @@ def save_span_rows(
         evaluate_run_anomalies,
         evaluate_span_anomalies,
     )
+    from agentloupe.redaction.pipeline import (
+        get_redaction_config,
+        redact_attributes,
+        redact_text,
+    )
+
+    redaction_cfg = get_redaction_config(db_path=db_path)
+    if redaction_cfg.enabled:
+        new_span_rows = []
+        for r in span_rows:
+            trace_id_str, span_id_str, parent_id_str, name, kind_str, start_nano, end_nano, status_str, status_msg, res_json, attrs_json = r
+            try:
+                attrs = json.loads(attrs_json) if attrs_json else {}
+                redacted_attrs = redact_attributes(attrs, config=redaction_cfg)
+                attrs_json = json.dumps(redacted_attrs, ensure_ascii=False, default=_json_default)
+            except Exception:
+                attrs_json = redact_text(attrs_json, config=redaction_cfg)
+
+            try:
+                res = json.loads(res_json) if res_json else {}
+                redacted_res = redact_attributes(res, config=redaction_cfg)
+                res_json = json.dumps(redacted_res, ensure_ascii=False, default=_json_default)
+            except Exception:
+                res_json = redact_text(res_json, config=redaction_cfg)
+
+            if status_msg:
+                status_msg = redact_text(status_msg, config=redaction_cfg)
+
+            new_span_rows.append((
+                trace_id_str, span_id_str, parent_id_str, name, kind_str,
+                start_nano, end_nano, status_str, status_msg, res_json, attrs_json,
+            ))
+        span_rows[:] = new_span_rows
+
+        new_event_rows = []
+        for ev in event_rows:
+            span_id_str, ev_name, ev_ts, ev_attrs_json = ev
+            try:
+                ev_attrs = json.loads(ev_attrs_json) if ev_attrs_json else {}
+                redacted_ev_attrs = redact_attributes(ev_attrs, config=redaction_cfg)
+                ev_attrs_json = json.dumps(redacted_ev_attrs, ensure_ascii=False, default=_json_default)
+            except Exception:
+                ev_attrs_json = redact_text(ev_attrs_json, config=redaction_cfg)
+            new_event_rows.append((
+                span_id_str, ev_name, ev_ts, ev_attrs_json,
+            ))
+        event_rows[:] = new_event_rows
 
     rationale_rows: list[tuple[Any, ...]] = []
     session_links: dict[tuple[str, str], tuple[str | None, int]] = {}
@@ -376,6 +423,12 @@ class BreakpointPayload(BaseModel):
 class ResumeRunPayload(BaseModel):
     resume_value: Any | None = None
     modified_state: dict[str, Any] | None = None
+
+
+class SettingsPayload(BaseModel):
+    redaction_enabled: bool | None = None
+    enabled: bool | None = None
+    categories: dict[str, bool] | None = None
 
 
 class ServerState:
@@ -1219,6 +1272,52 @@ def create_app(
                 detail=f"Session '{session_id}' not found",
             )
         return sess.to_dict()
+
+    @app.get("/api/settings")
+    async def get_settings_endpoint() -> dict[str, Any]:
+        """Retrieve current system and privacy settings."""
+        from agentloupe.redaction.pipeline import get_redaction_config
+
+        state.record_activity()
+        cfg = get_redaction_config(db_path=state.db_path)
+        return {
+            "redaction_enabled": cfg.enabled,
+            "categories": cfg.categories,
+        }
+
+    @app.put("/api/settings")
+    @app.post("/api/settings")
+    async def update_settings_endpoint(payload: SettingsPayload) -> dict[str, Any]:
+        """Update system and privacy settings."""
+        from agentloupe.redaction.pipeline import (
+            RedactionConfig,
+            get_redaction_config,
+            set_redaction_config,
+        )
+
+        state.record_activity()
+        current_cfg = get_redaction_config(db_path=state.db_path)
+
+        new_enabled = current_cfg.enabled
+        if payload.redaction_enabled is not None:
+            new_enabled = payload.redaction_enabled
+        elif payload.enabled is not None:
+            new_enabled = payload.enabled
+
+        new_categories = dict(current_cfg.categories)
+        if payload.categories is not None:
+            for k, v in payload.categories.items():
+                if k in new_categories:
+                    new_categories[k] = bool(v)
+
+        updated_cfg = RedactionConfig(enabled=new_enabled, categories=new_categories)
+        set_redaction_config(updated_cfg, persist=True, db_path=state.db_path)
+
+        return {
+            "redaction_enabled": updated_cfg.enabled,
+            "categories": updated_cfg.categories,
+        }
+
 
 
     # Mount frontend static distribution if built

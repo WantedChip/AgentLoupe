@@ -10,6 +10,7 @@ import {
   ChevronsUpDown,
   Code2,
 } from 'lucide-react';
+import { parseRedactedSegments } from '../../state/settingsStore';
 
 export type ValueType =
   | 'string'
@@ -87,6 +88,33 @@ export function tryParseJson(str: string): any | null {
     }
   }
   return null;
+}
+
+/**
+ * Highlights [REDACTED:<category>] tokens with .redacted-pill badges.
+ */
+export function renderStringWithRedaction(raw: string): React.ReactNode {
+  const segments = parseRedactedSegments(raw);
+  if (segments.length === 0) return raw;
+  if (segments.length === 1 && !segments[0].isRedacted) return raw;
+
+  return (
+    <>
+      {segments.map((seg, idx) =>
+        seg.isRedacted ? (
+          <span
+            key={idx}
+            className="redacted-pill"
+            title={`Sensitive ${seg.category || 'PII'} stripped before disk persistence`}
+          >
+            {seg.text}
+          </span>
+        ) : (
+          <React.Fragment key={idx}>{seg.text}</React.Fragment>
+        )
+      )}
+    </>
+  );
 }
 
 interface TreeNodeProps {
@@ -276,9 +304,11 @@ const TreeNode: React.FC<TreeNodeProps> = ({
             {vType === 'string' && (
               <span className="tree-val-string">
                 &quot;
-                {isLongString && !isStringExpanded
-                  ? `${stringVal.substring(0, 80)}…`
-                  : stringVal}
+                {renderStringWithRedaction(
+                  isLongString && !isStringExpanded
+                    ? `${stringVal.substring(0, 80)}…`
+                    : stringVal
+                )}
                 &quot;
               </span>
             )}
