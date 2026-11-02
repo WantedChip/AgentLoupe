@@ -111,6 +111,54 @@ assert.equal(PRICING_TABLE['phi-4'].provider, 'microsoft');
 assert.equal(PRICING_TABLE['command-r-plus'].provider, 'cohere');
 assert.equal(PRICING_TABLE['sonar-pro'].provider, 'perplexity');
 
+// Frontier & 2025/2026 Ecosystem Additions
+assert.ok(PRICING_TABLE['gpt-6-astra']);
+assert.equal(PRICING_TABLE['gpt-6-astra'].provider, 'openai');
+assert.equal(PRICING_TABLE['gpt-6-astra'].inputPerMillionUsd, 10.00);
+assert.equal(PRICING_TABLE['gpt-6-astra'].outputPerMillionUsd, 50.00);
+
+assert.ok(PRICING_TABLE['gpt-6-1-sol']);
+assert.equal(PRICING_TABLE['gpt-6-1-sol'].provider, 'openai');
+assert.equal(PRICING_TABLE['gpt-6-1-sol'].inputPerMillionUsd, 2.00);
+assert.equal(PRICING_TABLE['gpt-6-1-sol'].outputPerMillionUsd, 10.00);
+
+assert.ok(PRICING_TABLE['claude-fable-5-1']);
+assert.equal(PRICING_TABLE['claude-fable-5-1'].provider, 'anthropic');
+assert.equal(PRICING_TABLE['claude-fable-5-1'].inputPerMillionUsd, 10.00);
+assert.equal(PRICING_TABLE['claude-fable-5-1'].outputPerMillionUsd, 50.00);
+
+assert.ok(PRICING_TABLE['claude-opus-5-5']);
+assert.equal(PRICING_TABLE['claude-opus-5-5'].provider, 'anthropic');
+
+assert.ok(PRICING_TABLE['gemini-4-argon']);
+assert.equal(PRICING_TABLE['gemini-4-argon'].provider, 'google');
+
+assert.ok(PRICING_TABLE['meta-muse-wonder']);
+assert.equal(PRICING_TABLE['meta-muse-wonder'].provider, 'meta');
+
+assert.ok(PRICING_TABLE['mimo-v2-6-pro']);
+assert.equal(PRICING_TABLE['mimo-v2-6-pro'].provider, 'xiaomi');
+assert.equal(PRICING_TABLE['mimo-v2-6-pro'].inputPerMillionUsd, 0.40);
+assert.equal(PRICING_TABLE['mimo-v2-6-pro'].outputPerMillionUsd, 0.80);
+
+assert.ok(PRICING_TABLE['minimax-01']);
+assert.equal(PRICING_TABLE['minimax-01'].provider, 'minimax');
+
+assert.ok(PRICING_TABLE['nvidia-llama-3-1-nemotron-70b']);
+assert.equal(PRICING_TABLE['nvidia-llama-3-1-nemotron-70b'].provider, 'nvidia');
+
+assert.ok(PRICING_TABLE['glm-5']);
+assert.equal(PRICING_TABLE['glm-5'].provider, 'zhipu');
+
+assert.ok(PRICING_TABLE['kimi-k3-1-pro']);
+assert.equal(PRICING_TABLE['kimi-k3-1-pro'].provider, 'moonshot');
+
+assert.ok(PRICING_TABLE['hermes-4-405b']);
+assert.equal(PRICING_TABLE['hermes-4-405b'].provider, 'nous');
+
+assert.ok(PRICING_TABLE['jamba-1-6-large']);
+assert.equal(PRICING_TABLE['jamba-1-6-large'].provider, 'ai21');
+
 console.log('✅ Passed Test 1\n');
 
 // ---------------------------------------------------------------------------
@@ -139,6 +187,16 @@ assert.equal(normalizeModelName('us.anthropic.claude-3-5-sonnet-20241022-v2:0'),
 assert.equal(normalizeModelName('claude-3.7-sonnet'), 'claude-3-7-sonnet');
 assert.equal(normalizeModelName('claude-3.5-sonnet'), 'claude-3-5-sonnet');
 assert.equal(normalizeModelName('claude-3.5-haiku'), 'claude-3-5-haiku');
+assert.equal(normalizeModelName('claude-opus-5.5'), 'claude-opus-5-5');
+
+// 2025/2026 Ecosystem normalization & platform prefixes
+assert.equal(normalizeModelName('openrouter/xiaomi/mimo-v2.6-pro:nitro'), 'mimo-v2-6-pro');
+assert.equal(normalizeModelName('meta/muse-wonder'), 'meta-muse-wonder');
+assert.equal(normalizeModelName('openai/gpt-6.1-sol'), 'gpt-6-1-sol');
+assert.equal(normalizeModelName('minimax/minimax-01'), 'minimax-01');
+assert.equal(normalizeModelName('z-ai/glm-5'), 'glm-5');
+assert.equal(normalizeModelName('moonshot/kimi-k3.1-pro'), 'kimi-k3-1-pro');
+assert.equal(normalizeModelName('gemini-4-argon-thinking'), 'gemini-4-argon');
 
 // Date / snapshot / experimental suffixes
 assert.equal(normalizeModelName('gpt-4o-mini-2024-07-18'), 'gpt-4o-mini');
@@ -209,6 +267,26 @@ const r1Est = estimateCost('deepseek-r1', 100_000, 10_000);
 assert.equal(r1Est.isKnown, true);
 assert.ok(r1Est.costUsd !== null);
 assert.ok(Math.abs(r1Est.costUsd - 0.0769) < 0.000001);
+
+// Known model: GPT-6 Astra (10,000 in, 5,000 out)
+// in: 10,000 / 1M * $10.00 = $0.10
+// out: 5,000 / 1M * $50.00 = $0.25
+// total: $0.35
+const gpt6AstraEst = estimateCost('openai/gpt-6-astra', 10_000, 5_000);
+assert.equal(gpt6AstraEst.isKnown, true);
+assert.equal(gpt6AstraEst.normalizedModel, 'gpt-6-astra');
+assert.ok(gpt6AstraEst.costUsd !== null);
+assert.ok(Math.abs(gpt6AstraEst.costUsd - 0.35) < 0.000001);
+
+// Known model: Xiaomi MiMo-V2.6-Pro (100,000 in, 50,000 out)
+// in: 100,000 / 1M * $0.40 = $0.04
+// out: 50,000 / 1M * $0.80 = $0.04
+// total: $0.08
+const mimoEst = estimateCost('openrouter/xiaomi/mimo-v2.6-pro:nitro', 100_000, 50_000);
+assert.equal(mimoEst.isKnown, true);
+assert.equal(mimoEst.normalizedModel, 'mimo-v2-6-pro');
+assert.ok(mimoEst.costUsd !== null);
+assert.ok(Math.abs(mimoEst.costUsd - 0.08) < 0.000001);
 
 // Unknown model fallback
 const unknownEst = estimateCost('unlisted-model-v1', 5_000, 1_000);

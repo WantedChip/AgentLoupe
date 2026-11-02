@@ -90,6 +90,20 @@ export const UsageCounter: React.FC = () => {
         return 'provider-badge-cohere';
       case 'perplexity':
         return 'provider-badge-perplexity';
+      case 'xiaomi':
+        return 'provider-badge-xiaomi';
+      case 'minimax':
+        return 'provider-badge-minimax';
+      case 'nvidia':
+        return 'provider-badge-nvidia';
+      case 'zhipu':
+        return 'provider-badge-zhipu';
+      case 'moonshot':
+        return 'provider-badge-moonshot';
+      case 'nous':
+        return 'provider-badge-nous';
+      case 'ai21':
+        return 'provider-badge-ai21';
       default:
         return 'provider-badge-other';
     }

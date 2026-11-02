@@ -2946,6 +2946,48 @@ body {
   border: 1px solid rgba(16, 185, 129, 0.3);
 }
 
+.provider-badge-xiaomi {
+  background: rgba(255, 105, 0, 0.15);
+  color: #ff8533;
+  border: 1px solid rgba(255, 105, 0, 0.3);
+}
+
+.provider-badge-minimax {
+  background: rgba(99, 102, 241, 0.15);
+  color: #818cf8;
+  border: 1px solid rgba(99, 102, 241, 0.3);
+}
+
+.provider-badge-nvidia {
+  background: rgba(118, 185, 0, 0.15);
+  color: #84cc16;
+  border: 1px solid rgba(118, 185, 0, 0.3);
+}
+
+.provider-badge-zhipu {
+  background: rgba(14, 165, 233, 0.15);
+  color: #38bdf8;
+  border: 1px solid rgba(14, 165, 233, 0.3);
+}
+
+.provider-badge-moonshot {
+  background: rgba(217, 70, 239, 0.15);
+  color: #e879f9;
+  border: 1px solid rgba(217, 70, 239, 0.3);
+}
+
+.provider-badge-nous {
+  background: rgba(20, 184, 166, 0.15);
+  color: #2dd4bf;
+  border: 1px solid rgba(20, 184, 166, 0.3);
+}
+
+.provider-badge-ai21 {
+  background: rgba(244, 63, 94, 0.15);
+  color: #fb7185;
+  border: 1px solid rgba(244, 63, 94, 0.3);
+}
+
 .provider-badge-other {
   background: rgba(168, 85, 247, 0.15);
   color: #c084fc;
