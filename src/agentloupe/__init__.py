@@ -55,6 +55,20 @@ from agentloupe.integrations.pydantic_ai import (
     PYDANTIC_AI_DIVERGENCE_MAP,
     instrument_pydantic_ai,
 )
+from agentloupe.mcp.client import (
+    MCPTracingClient,
+    McpCallContext,
+    trace_mcp_tool_call,
+    wrap_mcp_client,
+    wrap_mcp_tool_call,
+)
+from agentloupe.mcp.propagation import (
+    DEFAULT_PROPAGATOR,
+    extract_mcp_meta,
+    extract_trace_context,
+    inject_mcp_meta,
+    inject_trace_context,
+)
 from agentloupe.otel.http_exporter import LazyServerSpanExporter
 from agentloupe.otel.provider import (
     create_tracer_provider,
@@ -141,6 +155,7 @@ __all__ = [
     "CheckpointRecord",
     "CheckpointRecordExport",
     "ConnectionManager",
+    "DEFAULT_PROPAGATOR",
     "DecisionRationale",
     "DecisionRationaleExport",
     "DecisionRationaleRecord",
@@ -153,10 +168,12 @@ __all__ = [
     "FLAG_SPIKE_TOKENS",
     "ForkResult",
     "LazyServerSpanExporter",
+    "MCPTracingClient",
     "METRIC_COST_USD",
     "METRIC_LATENCY_MS",
     "METRIC_TOKEN_COUNT",
     "MIN_BASELINE_SAMPLES",
+    "McpCallContext",
     "NodeBaselineRecord",
     "PYDANTIC_AI_DIVERGENCE_MAP",
     "RunBundle",
@@ -188,6 +205,8 @@ __all__ = [
     "evaluate_span_anomalies",
     "export_run",
     "extract_decision_rationale",
+    "extract_mcp_meta",
+    "extract_trace_context",
     "fork_run",
     "get_all_anomaly_flags",
     "get_all_baselines",
@@ -213,6 +232,8 @@ __all__ = [
     "import_run_bundle",
     "init_db",
     "init_tracer_provider",
+    "inject_mcp_meta",
+    "inject_trace_context",
     "insert_anomaly_flag",
     "insert_checkpoint",
     "insert_decision_rationale",
@@ -231,7 +252,10 @@ __all__ = [
     "set_breakpoint",
     "stop_server",
     "sync_breakpoints_to_graph",
+    "trace_mcp_tool_call",
     "tracer",
     "update_baseline",
     "upsert_node_baseline",
+    "wrap_mcp_client",
+    "wrap_mcp_tool_call",
 ]

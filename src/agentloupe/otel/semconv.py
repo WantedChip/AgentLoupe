@@ -49,6 +49,14 @@ AGENTLOUPE_DECISION_REASON = "agentloupe.decision.reason"
 AGENTLOUPE_DECISION_SELECTED_EDGE = "agentloupe.decision.selected_edge"
 AGENTLOUPE_DECISION_CONFIDENCE = "agentloupe.decision.confidence"
 
+# MCP Semantic Conventions (Phase v0.5)
+GEN_AI_TOOL_NAME = "gen_ai.tool.name"
+AGENTLOUPE_MCP_TOOL_NAME = "agentloupe.mcp.tool_name"
+AGENTLOUPE_MCP_SERVER = "agentloupe.mcp.server"
+AGENTLOUPE_MCP_ARGUMENTS = "agentloupe.mcp.arguments"
+AGENTLOUPE_MCP_STATUS = "agentloupe.mcp.status"
+AGENTLOUPE_MCP_METHOD = "agentloupe.mcp.method"
+
 
 class GenAiOperationName(str, Enum):
     """Common GenAI operation names."""
@@ -75,3 +83,4 @@ class GenAiSystem(str, Enum):
     LANGGRAPH = "langgraph"
     PYDANTIC_AI = "pydantic_ai"
     CREW_AI = "crewai"
+    MCP = "mcp"
