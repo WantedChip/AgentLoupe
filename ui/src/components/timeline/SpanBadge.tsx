@@ -1,8 +1,8 @@
 import React from 'react';
 import { Span } from '../../types/span';
-import { Bot, Cpu, Wrench, GitFork, Radio, Circle } from 'lucide-react';
+import { Bot, Cpu, Wrench, GitFork, Radio, Circle, Server } from 'lucide-react';
 
-export type SpanCategory = 'agent' | 'llm' | 'tool' | 'chain' | 'event' | 'span';
+export type SpanCategory = 'agent' | 'llm' | 'tool' | 'chain' | 'event' | 'span' | 'mcp';
 
 export interface SpanCategoryInfo {
   category: SpanCategory;
@@ -25,7 +25,27 @@ export function getSpanCategory(span: Span): SpanCategoryInfo {
   const spanName = (span.name || '').toLowerCase();
   const kind = (span.kind || '').toUpperCase();
 
-  // 1. LLM Calls (OpenAI, Anthropic, Gemini, chat, text_completion, embeddings, model request)
+  // 1. MCP Spans (client tool_call or server tool_execution)
+  if (
+    system === 'mcp' ||
+    Boolean(span.attributes?.['agentloupe.mcp.tool_name']) ||
+    Boolean(span.attributes?.['agentloupe.mcp.server']) ||
+    spanName.startsWith('mcp.') ||
+    spanName.startsWith('mcp_')
+  ) {
+    const isServerExec = spanName === 'mcp.tool_execution' || kind === 'SERVER' || opName === 'tool_execution';
+    const isClientCall = spanName === 'mcp.tool_call' || kind === 'CLIENT';
+    const label = isServerExec ? 'MCP EXEC' : (isClientCall ? 'MCP CALL' : 'MCP');
+    return {
+      category: 'mcp',
+      label,
+      badgeClass: 'badge-mcp',
+      barColor: '#8b5cf6', // Violet
+      barBgClass: 'bar-mcp',
+    };
+  }
+
+  // 2. LLM Calls (OpenAI, Anthropic, Gemini, chat, text_completion, embeddings, model request)
   if (
     opName === 'chat' ||
     opName === 'text_completion' ||
@@ -46,7 +66,7 @@ export function getSpanCategory(span: Span): SpanCategoryInfo {
     };
   }
 
-  // 2. Tool Calls
+  // 3. Tool Calls
   if (
     opName === 'tool' ||
     spanName.startsWith('tools.') ||
@@ -125,6 +145,8 @@ export const SpanBadge: React.FC<SpanBadgeProps> = ({ span, showIcon = true }) =
 
   const renderIcon = () => {
     switch (info.category) {
+      case 'mcp':
+        return <Server size={12} className="span-badge-icon" />;
       case 'llm':
         return <Cpu size={12} className="span-badge-icon" />;
       case 'tool':

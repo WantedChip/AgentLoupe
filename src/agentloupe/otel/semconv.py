@@ -54,6 +54,7 @@ GEN_AI_TOOL_NAME = "gen_ai.tool.name"
 AGENTLOUPE_MCP_TOOL_NAME = "agentloupe.mcp.tool_name"
 AGENTLOUPE_MCP_SERVER = "agentloupe.mcp.server"
 AGENTLOUPE_MCP_ARGUMENTS = "agentloupe.mcp.arguments"
+AGENTLOUPE_MCP_RESULT = "agentloupe.mcp.result"
 AGENTLOUPE_MCP_STATUS = "agentloupe.mcp.status"
 AGENTLOUPE_MCP_METHOD = "agentloupe.mcp.method"
 

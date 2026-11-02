@@ -836,6 +836,12 @@ body {
   flex-shrink: 0;
 }
 
+.badge-mcp {
+  background-color: rgba(139, 92, 246, 0.15);
+  border-color: rgba(139, 92, 246, 0.35);
+  color: #a78bfa;
+}
+
 .badge-llm {
   background-color: rgba(56, 189, 248, 0.15);
   border-color: rgba(56, 189, 248, 0.35);
@@ -1146,6 +1152,19 @@ body {
   padding: 0.05rem 0.35rem;
 }
 
+.timeline-mcp-tag {
+  display: inline-flex;
+  align-items: center;
+  background-color: rgba(139, 92, 246, 0.12);
+  color: #c4b5fd;
+  border: 1px solid rgba(139, 92, 246, 0.25);
+  border-radius: 4px;
+  font-size: 0.6875rem;
+  padding: 0.05rem 0.35rem;
+  font-weight: 500;
+  flex-shrink: 0;
+}
+
 .timeline-orphan-tag {
   display: inline-flex;
   align-items: center;
@@ -1258,6 +1277,10 @@ body {
 .timeline-bar:hover {
   opacity: 0.9;
   box-shadow: 0 0 8px rgba(56, 189, 248, 0.3);
+}
+
+.bar-mcp {
+  background: linear-gradient(90deg, #6366f1, #8b5cf6);
 }
 
 .bar-llm {

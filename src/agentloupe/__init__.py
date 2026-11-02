@@ -69,6 +69,13 @@ from agentloupe.mcp.propagation import (
     inject_mcp_meta,
     inject_trace_context,
 )
+from agentloupe.mcp.server_instrumentation import (
+    MCPTracingServerMiddleware,
+    McpServerExecutionContext,
+    instrument_mcp_server,
+    trace_mcp_server_tool,
+    wrap_mcp_server_tool,
+)
 from agentloupe.otel.http_exporter import LazyServerSpanExporter
 from agentloupe.otel.provider import (
     create_tracer_provider,
@@ -169,11 +176,13 @@ __all__ = [
     "ForkResult",
     "LazyServerSpanExporter",
     "MCPTracingClient",
+    "MCPTracingServerMiddleware",
     "METRIC_COST_USD",
     "METRIC_LATENCY_MS",
     "METRIC_TOKEN_COUNT",
     "MIN_BASELINE_SAMPLES",
     "McpCallContext",
+    "McpServerExecutionContext",
     "NodeBaselineRecord",
     "PYDANTIC_AI_DIVERGENCE_MAP",
     "RunBundle",
@@ -238,6 +247,7 @@ __all__ = [
     "insert_checkpoint",
     "insert_decision_rationale",
     "instrument",
+    "instrument_mcp_server",
     "instrument_pydantic_ai",
     "is_breakpoint",
     "list_sessions",
@@ -252,10 +262,12 @@ __all__ = [
     "set_breakpoint",
     "stop_server",
     "sync_breakpoints_to_graph",
+    "trace_mcp_server_tool",
     "trace_mcp_tool_call",
     "tracer",
     "update_baseline",
     "upsert_node_baseline",
     "wrap_mcp_client",
+    "wrap_mcp_server_tool",
     "wrap_mcp_tool_call",
 ]

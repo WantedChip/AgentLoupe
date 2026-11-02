@@ -11,6 +11,7 @@ import {
   CircleDot,
   AlertTriangle,
   GitBranch,
+  Server,
 } from 'lucide-react';
 import { useBreakpointStore, hasBreakpoint } from '../../state/breakpointStore';
 import { useAnomalyStore } from '../../state/anomalyStore';
@@ -38,6 +39,8 @@ export const TimelineRow: React.FC<TimelineRowProps> = ({
   const categoryInfo = getSpanCategory(span);
   const isError = span.status?.toUpperCase() === 'ERROR';
   const model = span.attributes?.['gen_ai.request.model'];
+  const mcpServer = span.attributes?.['agentloupe.mcp.server'] as string | undefined;
+  const mcpTool = (span.attributes?.['agentloupe.mcp.tool_name'] || span.attributes?.['gen_ai.tool.name']) as string | undefined;
   const eventCount = span.events?.length || 0;
 
   const breakpoints = useBreakpointStore((state) => state.breakpoints);
@@ -91,6 +94,8 @@ export const TimelineRow: React.FC<TimelineRowProps> = ({
     `Duration: ${formattedDuration}`,
     `Status: ${span.status || 'UNSET'}`,
     model ? `Model: ${model}` : null,
+    mcpServer ? `MCP Server: ${mcpServer}` : null,
+    mcpTool ? `MCP Tool: ${mcpTool}` : null,
     isOrphan ? 'Note: Missing parent span (rendered at root)' : null,
     spanRationale ? `Rationale: ${spanRationale.reason}${spanRationale.selected_edge ? ` -> ${spanRationale.selected_edge}` : ''}` : null,
     hasAnomaly ? `Anomaly (${highestSeverity?.toUpperCase()}): ${spanAnomalies.map((a) => a.detail_text).join('; ')}` : null,
@@ -158,6 +163,17 @@ export const TimelineRow: React.FC<TimelineRowProps> = ({
           {model && (
             <span className="badge-model timeline-model-tag" title={`Model: ${model}`}>
               {model}
+            </span>
+          )}
+
+          {/* MCP Server/Tool Tag if present */}
+          {(mcpServer || mcpTool) && (
+            <span
+              className="timeline-mcp-tag"
+              title={`MCP: ${mcpServer ? `server=${mcpServer}` : ''}${mcpServer && mcpTool ? ', ' : ''}${mcpTool ? `tool=${mcpTool}` : ''}`}
+            >
+              <Server size={10} style={{ marginRight: 3 }} />
+              {mcpServer ? `${mcpServer}:${mcpTool || 'tool'}` : mcpTool}
             </span>
           )}
 
