@@ -7,7 +7,7 @@
     "dev": "vite --configLoader runner",
     "build": "tsc -b && vite build --configLoader runner",
     "preview": "vite preview --configLoader runner",
-    "test": "tsx tests/timelineLayout.test.ts && tsx tests/deriveGraph.test.ts && tsx tests/stateInspector.test.ts && tsx tests/pricingAndUsage.test.ts && tsx tests/exportRun.test.ts && tsx tests/playbackControls.test.ts && tsx tests/diffView.test.ts && tsx tests/breakpointFork.test.ts && tsx tests/anomaliesAndRationale.test.ts && tsx tests/mcpTimeline.test.ts"
+    "test": "tsx tests/timelineLayout.test.ts && tsx tests/deriveGraph.test.ts && tsx tests/stateInspector.test.ts && tsx tests/pricingAndUsage.test.ts && tsx tests/exportRun.test.ts && tsx tests/playbackControls.test.ts && tsx tests/diffView.test.ts && tsx tests/breakpointFork.test.ts && tsx tests/anomaliesAndRationale.test.ts && tsx tests/mcpTimeline.test.ts && tsx tests/sessionGrouping.test.ts"
   },
   "dependencies": {
     "@xyflow/react": "^12.12.0",

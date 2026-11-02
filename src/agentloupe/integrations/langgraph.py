@@ -356,6 +356,18 @@ class AgentLoupeCallbackHandler(BaseCallbackHandler):
                 if thread_id_str:
                     span.set_attribute("agentloupe.thread_id", thread_id_str)
 
+                from agentloupe.otel.semconv import AGENTLOUPE_SESSION_ID, AGENTLOUPE_SESSION_LABEL
+                from agentloupe.session import get_current_session_id, get_current_session_label
+                curr_sess = get_current_session_id()
+                if curr_sess:
+                    span.set_attribute(AGENTLOUPE_SESSION_ID, curr_sess)
+                    curr_lbl = get_current_session_label()
+                    if curr_lbl:
+                        span.set_attribute(AGENTLOUPE_SESSION_LABEL, curr_lbl)
+                elif thread_id_str:
+                    span.set_attribute(AGENTLOUPE_SESSION_ID, thread_id_str)
+
+
                 if node_name:
                     span.set_attribute(AGENTLOUPE_NODE_NAME, node_name)
                     span.set_attribute(GEN_AI_OPERATION_NAME, "node")

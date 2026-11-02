@@ -50,6 +50,9 @@ def create_tracer_provider(
     res = resource or build_resource()
     provider = TracerProvider(resource=res)
 
+    from agentloupe.session import SessionSpanProcessor
+    provider.add_span_processor(SessionSpanProcessor())
+
     if processor is not None:
         provider.add_span_processor(processor)
     else:

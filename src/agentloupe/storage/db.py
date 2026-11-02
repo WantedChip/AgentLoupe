@@ -211,6 +211,17 @@ def insert_checkpoint(
                 int(checkpoint_data.get("created_at", int(time.time() * 1000))),
             ),
         )
+
+        # Automatically link LangGraph thread_id as session if present
+        thread_id = checkpoint_data.get("thread_id")
+        run_id = checkpoint_data.get("run_id")
+        created_at_val = checkpoint_data.get("created_at")
+        if thread_id and run_id:
+            try:
+                link_session_run(str(thread_id), str(run_id), created_at=created_at_val, db_path=conn)
+            except Exception:
+                pass
+
         conn.commit()
     finally:
         conn.close()
@@ -1049,6 +1060,300 @@ def get_span_details(
     finally:
         if should_close:
             conn.close()
+
+
+@dataclass
+class SessionRecord:
+    """Represents a conversation session grouping multiple runs."""
+
+    session_id: str
+    label: str | None = None
+    created_at: int = field(default_factory=lambda: int(time.time() * 1000))
+    updated_at: int = field(default_factory=lambda: int(time.time() * 1000))
+    turn_count: int = 0
+    runs: list[dict[str, Any]] = field(default_factory=list)
+
+    def __getitem__(self, item: str) -> Any:
+        if hasattr(self, item):
+            return getattr(self, item)
+        raise KeyError(item)
+
+    def get(self, item: str, default: Any = None) -> Any:
+        try:
+            return self[item]
+        except KeyError:
+            return default
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "session_id": self.session_id,
+            "label": self.label,
+            "created_at": self.created_at,
+            "updated_at": self.updated_at,
+            "turn_count": self.turn_count,
+            "runs": self.runs,
+        }
+
+
+def upsert_session(
+    session_id: str,
+    label: str | None = None,
+    created_at: int | None = None,
+    updated_at: int | None = None,
+    db_path: str | Path | sqlite3.Connection | None = None,
+) -> SessionRecord:
+    """Insert or update a session record in SQLite storage."""
+    should_close = False
+    if isinstance(db_path, sqlite3.Connection):
+        conn = db_path
+    else:
+        init_db(db_path)
+        conn = get_connection(db_path)
+        should_close = True
+    try:
+        now_ms = int(time.time() * 1000)
+        c_at = int(created_at) if created_at is not None else now_ms
+        u_at = int(updated_at) if updated_at is not None else c_at
+
+        cursor = conn.execute(
+            """
+            SELECT session_id, label, created_at, updated_at
+            FROM sessions
+            WHERE session_id = ?;
+            """,
+            (str(session_id),),
+        )
+        row = cursor.fetchone()
+        if row is None:
+            conn.execute(
+                """
+                INSERT INTO sessions (session_id, label, created_at, updated_at)
+                VALUES (?, ?, ?, ?);
+                """,
+                (str(session_id), str(label) if label is not None else None, c_at, u_at),
+            )
+            final_label = label
+            final_c_at = c_at
+            final_u_at = u_at
+        else:
+            final_label = str(label) if label is not None else row["label"]
+            final_c_at = row["created_at"]
+            final_u_at = max(row["updated_at"], u_at)
+            conn.execute(
+                """
+                UPDATE sessions
+                SET label = ?, updated_at = ?
+                WHERE session_id = ?;
+                """,
+                (final_label, final_u_at, str(session_id)),
+            )
+
+        if should_close:
+            conn.commit()
+
+        return SessionRecord(
+            session_id=str(session_id),
+            label=final_label,
+            created_at=final_c_at,
+            updated_at=final_u_at,
+        )
+    finally:
+        if should_close:
+            conn.close()
+
+
+def link_session_run(
+    session_id: str,
+    run_id: str,
+    created_at: int | None = None,
+    db_path: str | Path | sqlite3.Connection | None = None,
+) -> None:
+    """Link a pipeline run to a session in SQLite storage."""
+    should_close = False
+    if isinstance(db_path, sqlite3.Connection):
+        conn = db_path
+    else:
+        init_db(db_path)
+        conn = get_connection(db_path)
+        should_close = True
+    try:
+        now_ms = int(time.time() * 1000)
+        c_at = int(created_at) if created_at is not None else now_ms
+
+        # Ensure session row exists
+        upsert_session(session_id, created_at=c_at, updated_at=c_at, db_path=conn)
+
+        conn.execute(
+            """
+            INSERT OR IGNORE INTO session_runs (session_id, run_id, created_at)
+            VALUES (?, ?, ?);
+            """,
+            (str(session_id), str(run_id), c_at),
+        )
+        conn.execute(
+            """
+            UPDATE sessions
+            SET updated_at = MAX(updated_at, ?)
+            WHERE session_id = ?;
+            """,
+            (c_at, str(session_id)),
+        )
+
+        if should_close:
+            conn.commit()
+    finally:
+        if should_close:
+            conn.close()
+
+
+def get_session_runs(
+    session_id: str,
+    db_path: str | Path | sqlite3.Connection | None = None,
+) -> list[dict[str, Any]]:
+    """Retrieve ordered chronological member runs for a session."""
+    should_close = False
+    if isinstance(db_path, sqlite3.Connection):
+        conn = db_path
+    else:
+        init_db(db_path)
+        conn = get_connection(db_path)
+        should_close = True
+    try:
+        cursor = conn.execute(
+            """
+            SELECT 
+                sr.run_id,
+                sr.created_at,
+                MIN(s.start_time) as min_start,
+                MAX(s.end_time) as max_end,
+                COUNT(s.span_id) as span_count,
+                SUM(CASE WHEN s.status = 'ERROR' THEN 1 ELSE 0 END) as error_count
+            FROM session_runs sr
+            LEFT JOIN spans s ON (s.run_id = sr.run_id OR s.trace_id = sr.run_id)
+            WHERE sr.session_id = ?
+            GROUP BY sr.run_id, sr.created_at
+            ORDER BY sr.created_at ASC, min_start ASC;
+            """,
+            (str(session_id),),
+        )
+        rows = cursor.fetchall()
+        runs: list[dict[str, Any]] = []
+        for r in rows:
+            span_count = r["span_count"] or 0
+            min_start = r["min_start"]
+            max_end = r["max_end"]
+            error_count = r["error_count"] or 0
+
+            if span_count > 0 and min_start is not None:
+                start_time = min_start
+                end_time = max_end
+                duration_ms = (
+                    round((max_end - min_start) / 1_000_000, 3)
+                    if (min_start is not None and max_end is not None and max_end >= min_start)
+                    else 0.0
+                )
+            else:
+                start_time = r["created_at"] * 1_000_000
+                end_time = None
+                duration_ms = 0.0
+
+            status_str = "ERROR" if error_count > 0 else "OK"
+
+            runs.append({
+                "run_id": r["run_id"],
+                "start_time": start_time,
+                "end_time": end_time,
+                "duration_ms": duration_ms,
+                "status": status_str,
+                "span_count": span_count,
+                "created_at": r["created_at"],
+            })
+        return runs
+    finally:
+        if should_close:
+            conn.close()
+
+
+def get_session(
+    session_id: str,
+    db_path: str | Path | sqlite3.Connection | None = None,
+) -> SessionRecord | None:
+    """Retrieve a session by ID including member runs and turn count."""
+    should_close = False
+    if isinstance(db_path, sqlite3.Connection):
+        conn = db_path
+    else:
+        init_db(db_path)
+        conn = get_connection(db_path)
+        should_close = True
+    try:
+        cursor = conn.execute(
+            """
+            SELECT session_id, label, created_at, updated_at
+            FROM sessions
+            WHERE session_id = ?;
+            """,
+            (str(session_id),),
+        )
+        row = cursor.fetchone()
+        if row is None:
+            return None
+        runs = get_session_runs(session_id, db_path=conn)
+        return SessionRecord(
+            session_id=row["session_id"],
+            label=row["label"],
+            created_at=row["created_at"],
+            updated_at=row["updated_at"],
+            turn_count=len(runs),
+            runs=runs,
+        )
+    finally:
+        if should_close:
+            conn.close()
+
+
+def list_sessions(
+    db_path: str | Path | sqlite3.Connection | None = None,
+) -> list[SessionRecord]:
+    """Retrieve all sessions ordered by updated_at descending."""
+    should_close = False
+    if isinstance(db_path, sqlite3.Connection):
+        conn = db_path
+    else:
+        init_db(db_path)
+        conn = get_connection(db_path)
+        should_close = True
+    try:
+        cursor = conn.execute(
+            """
+            SELECT 
+                s.session_id, 
+                s.label, 
+                s.created_at, 
+                s.updated_at,
+                COUNT(sr.run_id) as turn_count
+            FROM sessions s
+            LEFT JOIN session_runs sr ON s.session_id = sr.session_id
+            GROUP BY s.session_id, s.label, s.created_at, s.updated_at
+            ORDER BY s.updated_at DESC, s.created_at DESC;
+            """
+        )
+        rows = cursor.fetchall()
+        return [
+            SessionRecord(
+                session_id=r["session_id"],
+                label=r["label"],
+                created_at=r["created_at"],
+                updated_at=r["updated_at"],
+                turn_count=r["turn_count"] or 0,
+                runs=[],
+            )
+            for r in rows
+        ]
+    finally:
+        if should_close:
+            conn.close()
+
 
 
 

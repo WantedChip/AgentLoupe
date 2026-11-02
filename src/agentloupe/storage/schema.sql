@@ -105,4 +105,26 @@ CREATE INDEX IF NOT EXISTS idx_anomaly_flags_run_id ON anomaly_flags(run_id);
 CREATE INDEX IF NOT EXISTS idx_anomaly_flags_flag_type ON anomaly_flags(flag_type);
 CREATE INDEX IF NOT EXISTS idx_anomaly_flags_created_at ON anomaly_flags(created_at);
 
+-- Phase v0.5.3 Foundation: Session / Conversation Grouping
+CREATE TABLE IF NOT EXISTS sessions (
+    session_id TEXT PRIMARY KEY,
+    label TEXT,
+    created_at INTEGER NOT NULL,
+    updated_at INTEGER NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_sessions_updated_at ON sessions(updated_at);
+
+CREATE TABLE IF NOT EXISTS session_runs (
+    session_id TEXT NOT NULL,
+    run_id TEXT NOT NULL,
+    created_at INTEGER NOT NULL,
+    PRIMARY KEY (session_id, run_id),
+    FOREIGN KEY (session_id) REFERENCES sessions(session_id) ON DELETE CASCADE
+);
+
+CREATE INDEX IF NOT EXISTS idx_session_runs_session_id ON session_runs(session_id);
+CREATE INDEX IF NOT EXISTS idx_session_runs_created_at ON session_runs(created_at);
+
+
 

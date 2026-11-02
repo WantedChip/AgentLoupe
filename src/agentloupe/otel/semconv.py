@@ -42,7 +42,9 @@ AGENTLOUPE_TTFT_MS = "agentloupe.ttft_ms"
 AGENTLOUPE_RUN_ID = "agentloupe.run_id"
 AGENTLOUPE_NODE_NAME = "agentloupe.node.name"
 AGENTLOUPE_SUBGRAPH = "agentloupe.subgraph"
-AGENTLOUPE_SESSION_ID = "agentloupe.session.id"
+AGENTLOUPE_SESSION_ID = "agentloupe.session_id"
+AGENTLOUPE_SESSION_ID_ALT = "agentloupe.session.id"
+AGENTLOUPE_SESSION_LABEL = "agentloupe.session.label"
 
 # Decision Rationale Semantic Keys (Phase v0.4)
 AGENTLOUPE_DECISION_REASON = "agentloupe.decision.reason"

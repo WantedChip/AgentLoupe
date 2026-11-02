@@ -15,18 +15,27 @@ import {
 interface TimelineViewProps {
   spans: Span[];
   selectedSpanId?: string | null;
+  selectedRunId?: string | null;
   onSelectSpan?: (spanId: string) => void;
+  onSelectRun?: (runId: string) => void;
 }
 
 export const TimelineView: React.FC<TimelineViewProps> = ({
   spans,
   selectedSpanId: externalSelectedId,
+  selectedRunId: externalSelectedRunId,
   onSelectSpan,
+  onSelectRun,
 }) => {
   const [internalSelectedId, setInternalSelectedId] = useState<string | null>(null);
   const activeSelectedId = externalSelectedId !== undefined ? externalSelectedId : internalSelectedId;
 
-  const [selectedRunId, setSelectedRunId] = useState<string>('all');
+  const [internalSelectedRunId, setInternalSelectedRunId] = useState<string>('all');
+  const activeRunId =
+    externalSelectedRunId !== undefined && externalSelectedRunId !== null
+      ? externalSelectedRunId
+      : internalSelectedRunId;
+
   const scrollContainerRef = useRef<HTMLDivElement>(null);
 
   // Smart sticky-tail states
@@ -42,7 +51,8 @@ export const TimelineView: React.FC<TimelineViewProps> = ({
     toggleExpand,
     expandAll,
     collapseAll,
-  } = useTimelineLayout(spans, selectedRunId);
+  } = useTimelineLayout(spans, activeRunId);
+
 
   // Auto-scroll logic: scroll down if at bottom, pause and count new spans if user scrolled up
   useEffect(() => {
@@ -100,8 +110,11 @@ export const TimelineView: React.FC<TimelineViewProps> = ({
               <Filter size={13} className="run-selector-icon" />
               <select
                 className="run-selector-select"
-                value={selectedRunId}
-                onChange={(e) => setSelectedRunId(e.target.value)}
+                value={activeRunId}
+                onChange={(e) => {
+                  setInternalSelectedRunId(e.target.value);
+                  onSelectRun?.(e.target.value);
+                }}
                 aria-label="Filter timeline by execution run"
               >
                 <option value="all">All Runs ({runs.length})</option>

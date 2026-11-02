@@ -13,6 +13,8 @@ import { GraphView } from './components/graph/GraphView';
 import { RunDiffView } from './components/diff/RunDiffView';
 import { StateInspector } from './components/inspector/StateInspector';
 import { ForkModal } from './components/fork/ForkModal';
+import { SessionBar } from './components/session/SessionBar';
+import { useSessionStore } from './state/sessionStore';
 import { Span } from './types/span';
 import { Radio, Search, Layers, Clock, Table, Network, PanelRight, GitCompare } from 'lucide-react';
 
@@ -29,6 +31,15 @@ export const App: React.FC = () => {
   useEffect(() => {
     fetchBreakpoints();
   }, [fetchBreakpoints]);
+
+  const syncSessionsFromSpans = useSessionStore((state) => state.syncFromSpans);
+  const selectedTurnRunId = useSessionStore((state) => state.selectedTurnRunId);
+  useEffect(() => {
+    if (spans.length > 0) {
+      syncSessionsFromSpans(spans);
+    }
+  }, [spans, syncSessionsFromSpans]);
+
 
   const {
     selectedSpanId,
@@ -150,6 +161,7 @@ export const App: React.FC = () => {
       {/* Workspace: Main Telemetry View & Collapsible Right Inspector */}
       <div className="app-workspace-layout">
         <main className={`stream-panel ${isInspectorOpen ? 'with-inspector' : ''}`}>
+          <SessionBar />
           <div className="panel-header">
             <div>
               <h2 className="panel-title">Execution Telemetry</h2>
@@ -229,6 +241,7 @@ export const App: React.FC = () => {
             <TimelineView
               spans={visibleSpans}
               selectedSpanId={selectedSpanId}
+              selectedRunId={selectedTurnRunId}
               onSelectSpan={selectSpan}
             />
           ) : activeTab === 'graph' ? (

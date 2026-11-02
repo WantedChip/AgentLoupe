@@ -22,8 +22,16 @@ from agentloupe.otel.semconv import (
     AGENTLOUPE_DECISION_SELECTED_EDGE,
     AGENTLOUPE_NODE_NAME,
     AGENTLOUPE_RUN_ID,
+    AGENTLOUPE_SESSION_ID,
+    AGENTLOUPE_SESSION_LABEL,
 )
-from agentloupe.storage.db import get_connection, get_db_path, init_db
+from agentloupe.storage.db import (
+    get_connection,
+    get_db_path,
+    init_db,
+    link_session_run,
+    upsert_session,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -76,6 +84,7 @@ class SQLiteSpanExporter(SpanExporter):
         span_rows = []
         event_rows = []
         rationale_rows = []
+        session_links: dict[tuple[str, str], tuple[str | None, int]] = {}
 
         for span in spans:
             ctx = span.get_span_context()
@@ -169,6 +178,24 @@ class SQLiteSpanExporter(SpanExporter):
                     created_at,
                 ))
 
+            # Detect session grouping metadata
+            session_id = (
+                attrs.get(AGENTLOUPE_SESSION_ID)
+                or attrs.get("agentloupe.session.id")
+                or attrs.get("session_id")
+                or attrs.get("agentloupe.thread_id")
+                or attrs.get("thread_id")
+            )
+            if session_id:
+                sess_label = attrs.get(AGENTLOUPE_SESSION_LABEL) or attrs.get("agentloupe.session.label")
+                r_id = attrs.get(AGENTLOUPE_RUN_ID) or trace_id_str
+                c_at = int(span.start_time // 1_000_000) if span.start_time else int(time.time() * 1000)
+                session_links[(str(session_id), str(r_id))] = (
+                    str(sess_label) if sess_label is not None else None,
+                    c_at,
+                )
+
+
         try:
             with self._lock:
                 if self._is_shutdown:
@@ -204,6 +231,14 @@ class SQLiteSpanExporter(SpanExporter):
                             """,
                             rationale_rows,
                         )
+
+                    for (sess_id, r_id), (lbl, c_at) in session_links.items():
+                        try:
+                            upsert_session(sess_id, label=lbl, created_at=c_at, updated_at=c_at, db_path=self._conn)
+                            link_session_run(sess_id, r_id, created_at=c_at, db_path=self._conn)
+                        except Exception as exc:
+                            logger.debug("Error linking session %s to run %s: %s", sess_id, r_id, exc)
+
 
                     from agentloupe.analysis.anomaly import (
                         evaluate_run_anomalies,

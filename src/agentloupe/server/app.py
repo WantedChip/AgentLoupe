@@ -235,12 +235,30 @@ def save_span_rows(
     )
 
     rationale_rows: list[tuple[Any, ...]] = []
+    session_links: dict[tuple[str, str], tuple[str | None, int]] = {}
     for r in span_rows:
         trace_id_str, span_id_str, parent_id_str, name, kind_str, start_nano, end_nano, status_str, status_msg, res_json, attrs_json = r
         try:
             attrs = json.loads(attrs_json) if attrs_json else {}
         except Exception:
             attrs = {}
+
+        # Detect session metadata
+        session_id = (
+            attrs.get("agentloupe.session_id")
+            or attrs.get("agentloupe.session.id")
+            or attrs.get("session_id")
+            or attrs.get("agentloupe.thread_id")
+            or attrs.get("thread_id")
+        )
+        if session_id:
+            sess_label = attrs.get("agentloupe.session.label")
+            r_id = attrs.get(AGENTLOUPE_RUN_ID) or trace_id_str
+            c_at = int(start_nano // 1_000_000) if start_nano else int(time.time() * 1000)
+            session_links[(str(session_id), str(r_id))] = (
+                str(sess_label) if sess_label is not None else None,
+                c_at,
+            )
 
         reason = attrs.get(AGENTLOUPE_DECISION_REASON)
         selected_edge = attrs.get(AGENTLOUPE_DECISION_SELECTED_EDGE)
@@ -302,6 +320,15 @@ def save_span_rows(
                     """,
                     rationale_rows,
                 )
+            if session_links:
+                from agentloupe.storage.db import link_session_run, upsert_session
+                for (sess_id, r_id), (lbl, c_at) in session_links.items():
+                    try:
+                        upsert_session(sess_id, label=lbl, created_at=c_at, updated_at=c_at, db_path=conn)
+                        link_session_run(sess_id, r_id, created_at=c_at, db_path=conn)
+                    except Exception as exc:
+                        logger.debug("Failed to link session %s to run %s: %s", sess_id, r_id, exc)
+
             for r in span_rows:
                 try:
                     evaluate_span_anomalies(r, db_path=conn)
@@ -1169,6 +1196,30 @@ def create_app(
                 detail=f"Span '{span_id}' not found",
             )
         return details
+
+    @app.get("/api/sessions")
+    async def list_sessions_endpoint() -> list[dict[str, Any]]:
+        """List all conversation sessions ordered by updated_at descending."""
+        from agentloupe.storage.db import list_sessions
+
+        state.record_activity()
+        sessions = list_sessions(db_path=state.db_path)
+        return [s.to_dict() for s in sessions]
+
+    @app.get("/api/sessions/{session_id}")
+    async def get_session_endpoint(session_id: str) -> dict[str, Any]:
+        """Retrieve details for a specific session including member runs in chronological order."""
+        from agentloupe.storage.db import get_session
+
+        state.record_activity()
+        sess = get_session(session_id, db_path=state.db_path)
+        if sess is None:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail=f"Session '{session_id}' not found",
+            )
+        return sess.to_dict()
+
 
     # Mount frontend static distribution if built
     ui_dist_candidates = [

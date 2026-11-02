@@ -4829,3 +4829,186 @@ body {
   line-height: 1.4;
 }
 
+/* ==========================================================================
+   v0.5.3 Session & Conversation Grouping Styles
+   ========================================================================== */
+
+.session-bar-container {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding: 0.45rem 1rem;
+  background: rgba(15, 23, 42, 0.75);
+  backdrop-filter: blur(8px);
+  border-bottom: 1px solid var(--border-color, rgba(255, 255, 255, 0.08));
+  font-size: 0.75rem;
+  min-height: 38px;
+  flex-wrap: wrap;
+}
+
+.session-bar-left {
+  display: flex;
+  align-items: center;
+  gap: 0.85rem;
+  flex-wrap: wrap;
+}
+
+.session-selector-wrapper {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+}
+
+.session-icon {
+  color: #a855f7;
+  flex-shrink: 0;
+}
+
+.session-label {
+  font-weight: 600;
+  color: #94a3b8;
+  font-size: 0.75rem;
+}
+
+.session-select {
+  background: rgba(30, 41, 59, 0.8);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  color: #f1f5f9;
+  border-radius: 4px;
+  padding: 0.25rem 0.5rem;
+  font-size: 0.75rem;
+  cursor: pointer;
+  outline: none;
+  max-width: 220px;
+  transition: border-color 0.15s ease;
+}
+
+.session-select:hover,
+.session-select:focus {
+  border-color: #a855f7;
+}
+
+.session-refresh-btn {
+  background: transparent;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  color: #94a3b8;
+  border-radius: 4px;
+  padding: 0.25rem 0.4rem;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.session-refresh-btn:hover:not(:disabled) {
+  color: #f1f5f9;
+  border-color: rgba(255, 255, 255, 0.25);
+}
+
+.session-turns-strip {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.turns-heading {
+  font-size: 0.7rem;
+  font-weight: 600;
+  color: #64748b;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+}
+
+.turns-list {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+  flex-wrap: wrap;
+}
+
+.turn-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0.2rem 0.55rem;
+  background: rgba(30, 41, 59, 0.6);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  border-radius: 9999px;
+  color: #cbd5e1;
+  font-size: 0.7rem;
+  cursor: pointer;
+  transition: all 0.15s ease;
+  user-select: none;
+}
+
+.turn-pill:hover {
+  background: rgba(51, 65, 85, 0.8);
+  border-color: rgba(168, 85, 247, 0.4);
+  color: #f8fafc;
+}
+
+.turn-pill-active {
+  background: rgba(168, 85, 247, 0.2);
+  border-color: #a855f7;
+  color: #f3e8ff;
+  font-weight: 600;
+  box-shadow: 0 0 8px rgba(168, 85, 247, 0.25);
+}
+
+.turn-pill-error {
+  border-color: rgba(239, 68, 68, 0.4);
+}
+
+.turn-number {
+  font-weight: 700;
+  color: #e2e8f0;
+}
+
+.turn-run-id {
+  font-family: monospace;
+  font-size: 0.65rem;
+  color: #94a3b8;
+}
+
+.turn-duration {
+  display: inline-flex;
+  align-items: center;
+  font-size: 0.65rem;
+  color: #64748b;
+}
+
+.turn-status-icon.ok {
+  color: #10b981;
+}
+
+.turn-status-icon.error {
+  color: #ef4444;
+}
+
+.session-bar-right {
+  display: flex;
+  align-items: center;
+}
+
+.session-clear-btn {
+  background: transparent;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  color: #94a3b8;
+  border-radius: 4px;
+  padding: 0.2rem 0.5rem;
+  display: inline-flex;
+  align-items: center;
+  font-size: 0.7rem;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.session-clear-btn:hover {
+  color: #f1f5f9;
+  border-color: rgba(255, 255, 255, 0.3);
+  background: rgba(255, 255, 255, 0.05);
+}
+
+
