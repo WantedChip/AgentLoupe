@@ -21,6 +21,7 @@ import { usePlaygroundStore } from './state/playgroundStore';
 import { SessionBar } from './components/session/SessionBar';
 import { useSessionStore } from './state/sessionStore';
 import { useSettingsStore } from './state/settingsStore';
+import { isStandaloneMode } from './lib/standaloneBundle';
 import { Span } from './types/span';
 import { Radio, Search, Layers, Clock, Table, Network, PanelRight, GitCompare, Shield, ShieldCheck } from 'lucide-react';
 
@@ -32,11 +33,13 @@ export const App: React.FC = () => {
   const visibleSpans = getVisibleSpans(spans, cursorIndex);
   const isReplayed = isReplayedRun(spans, runId);
   const forkedFromRunId = extractForkLineage(spans);
+  const isOffline = isStandaloneMode();
 
   const fetchBreakpoints = useBreakpointStore((state) => state.fetchBreakpoints);
   useEffect(() => {
+    if (isOffline) return;
     fetchBreakpoints();
-  }, [fetchBreakpoints]);
+  }, [fetchBreakpoints, isOffline]);
 
   const syncSessionsFromSpans = useSessionStore((state) => state.syncFromSpans);
   const selectedTurnRunId = useSessionStore((state) => state.selectedTurnRunId);
@@ -66,8 +69,9 @@ export const App: React.FC = () => {
   const fetchSettings = useSettingsStore((state) => state.fetchSettings);
 
   useEffect(() => {
+    if (isOffline) return;
     fetchSettings();
-  }, [fetchSettings]);
+  }, [fetchSettings, isOffline]);
 
   const [isForkModalOpen, setIsForkModalOpen] = useState<boolean>(false);
   const [forkTarget, setForkTarget] = useState<{
@@ -154,10 +158,11 @@ export const App: React.FC = () => {
         <div className="header-actions">
           <SearchBar />
           <UsageCounter />
-          <ImportRunButton />
+          {!isOffline && <ImportRunButton />}
           <ExportRunButton
             runId={runId || (spans.length > 0 ? spans[0].run_id : null)}
             disabled={spans.length === 0}
+            isStandalone={isOffline}
           />
           <button
             type="button"
@@ -185,6 +190,7 @@ export const App: React.FC = () => {
             runId={runId}
             serverVersion={serverVersion}
             isReplayed={isReplayed}
+            isStandalone={isOffline}
             forkedFromRunId={forkedFromRunId}
             onCompareWithParent={handleCompareWithParent}
             onClear={clearSpans}

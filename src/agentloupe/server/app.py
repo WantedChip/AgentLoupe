@@ -866,17 +866,21 @@ def create_app(
     async def export_run_endpoint(
         run_id: str,
         compress: bool = False,
+        format: str = Query("json", description="Export format: json, gz, or html"),
     ) -> Response:
-        """Export a complete run bundle (.loupe.json or .loupe.json.gz) for download.
+        """Export a complete run bundle (.loupe.json, .loupe.json.gz, or .html) for download.
 
-        Supports both GET and POST requests, with optional gzip compression via ?compress=true.
+        Supports both GET and POST requests, with optional gzip compression via ?compress=true
+        or standalone HTML via ?format=html.
         """
+        from agentloupe.export.bundle import build_export_bundle
+        from agentloupe.export.render import render_standalone_html
         from agentloupe.replay.export import build_run_bundle
 
         state.record_activity()
 
         try:
-            bundle = build_run_bundle(run_id, db_path=state.db_path)
+            bundle = build_export_bundle(run_id, db_path=state.db_path)
         except Exception as exc:
             logger.exception("Failed to build run bundle for run_id %s: %s", run_id, exc)
             raise HTTPException(
@@ -890,9 +894,22 @@ def create_app(
                 detail=f"Run '{run_id}' not found or contains no telemetry data",
             )
 
+        if format.lower() == "html":
+            html_str = render_standalone_html(bundle)
+            html_bytes = html_str.encode("utf-8")
+            filename = f"{run_id}.html"
+            return Response(
+                content=html_bytes,
+                media_type="text/html",
+                headers={
+                    "Content-Disposition": f'attachment; filename="{filename}"',
+                    "Content-Length": str(len(html_bytes)),
+                },
+            )
+
         json_bytes = bundle.to_json(deterministic=True).encode("utf-8")
 
-        if compress:
+        if compress or format.lower() == "gz":
             compressed = gzip.compress(json_bytes, mtime=0.0)
             filename = f"{run_id}.loupe.json.gz"
             return Response(
@@ -913,6 +930,48 @@ def create_app(
                     "Content-Length": str(len(json_bytes)),
                 },
             )
+
+    @app.get("/api/runs/{run_id}/export/html")
+    async def export_run_html_endpoint(
+        run_id: str,
+    ) -> Response:
+        """Export a self-contained, single-file offline HTML viewer.
+
+        Carries all telemetry and the full interactive UI pre-rendered in a single file
+        with zero external network dependencies, ready to open offline via file://.
+        """
+        from agentloupe.export.bundle import build_export_bundle
+        from agentloupe.export.render import render_standalone_html
+
+        state.record_activity()
+
+        try:
+            bundle = build_export_bundle(run_id, db_path=state.db_path)
+        except Exception as exc:
+            logger.exception("Failed to build export bundle for run_id %s: %s", run_id, exc)
+            raise HTTPException(
+                status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+                detail=f"Database error building export bundle: {exc}",
+            )
+
+        if not bundle.spans and not bundle.checkpoints:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail=f"Run '{run_id}' not found or contains no telemetry data",
+            )
+
+        html_str = render_standalone_html(bundle)
+        html_bytes = html_str.encode("utf-8")
+        filename = f"{run_id}.html"
+
+        return Response(
+            content=html_bytes,
+            media_type="text/html",
+            headers={
+                "Content-Disposition": f'attachment; filename="{filename}"',
+                "Content-Length": str(len(html_bytes)),
+            },
+        )
 
     @app.get("/api/runs/{run_id}/export/bundle.json")
     async def export_run_bundle_json_endpoint(

@@ -48,7 +48,9 @@ from agentloupe.export import (
     McpServerExecutionExport,
     McpToolCallExport,
     build_export_bundle,
+    export_run_to_html,
     load_export_bundle,
+    render_standalone_html,
 )
 from agentloupe.integrations.langgraph import (
     AgentLoupeCallbackHandler,
@@ -313,6 +315,7 @@ __all__ = [
     "evaluate_run_anomalies",
     "evaluate_span_anomalies",
     "export_run",
+    "export_run_to_html",
     "extract_decision_rationale",
     "extract_mcp_meta",
     "extract_trace_context",
@@ -368,6 +371,7 @@ __all__ = [
     "redact_attributes",
     "redact_text",
     "redact_value",
+    "render_standalone_html",
     "register_session",
     "register_thread_run",
     "remove_breakpoint",

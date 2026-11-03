@@ -1,6 +1,7 @@
 import { create } from 'zustand';
 import { Session } from '../types/session';
 import { Span } from '../types/span';
+import { isStandaloneMode } from '../lib/standaloneBundle';
 
 export interface SessionState {
   sessions: Session[];
@@ -44,6 +45,7 @@ export const useSessionStore = create<SessionState>((set, get) => ({
   error: null,
 
   fetchSessions: async () => {
+    if (isStandaloneMode()) return;
     set({ isLoading: true, error: null });
     try {
       const resp = await fetch('/api/sessions');
@@ -71,6 +73,12 @@ export const useSessionStore = create<SessionState>((set, get) => ({
         selectedTurnRunId: null,
         error: null,
       });
+      return;
+    }
+
+    if (isStandaloneMode()) {
+      const match = get().sessions.find((s) => s.session_id === sessionId) || null;
+      set({ activeSessionId: sessionId, activeSession: match, error: null });
       return;
     }
 

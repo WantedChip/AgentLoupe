@@ -24,6 +24,7 @@ import { useBreakpointStore, hasBreakpoint } from '../../state/breakpointStore';
 import { useAnomalyStore } from '../../state/anomalyStore';
 import { usePlaygroundStore } from '../../state/playgroundStore';
 import { isPlaygroundEligible } from '../../types/playground';
+import { isStandaloneMode } from '../../lib/standaloneBundle';
 import {
   AnomalyFlag,
   DecisionRationale,
@@ -184,7 +185,7 @@ export const SpanHeader: React.FC<SpanHeaderProps> = ({
           )}
 
           {/* Fork button */}
-          {(checkpointId || nodeName) && onFork && (
+          {(checkpointId || nodeName) && onFork && !isStandaloneMode() && (
             <button
               type="button"
               className="inspector-header-action-btn fork-btn"
@@ -197,8 +198,8 @@ export const SpanHeader: React.FC<SpanHeaderProps> = ({
             </button>
           )}
 
-          {/* Playground button: strictly visible ONLY on qualifying chat spans */}
-          {isPlaygroundEligible(span) && (
+          {/* Playground button: strictly visible ONLY on qualifying chat spans in live mode */}
+          {isPlaygroundEligible(span) && !isStandaloneMode() && (
             <button
               type="button"
               className="inspector-header-action-btn playground-btn"

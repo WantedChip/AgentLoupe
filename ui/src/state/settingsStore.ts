@@ -1,4 +1,5 @@
 import { create } from 'zustand';
+import { isStandaloneMode } from '../lib/standaloneBundle';
 
 export interface RedactionCategories {
   email: boolean;
@@ -108,6 +109,7 @@ export const useSettingsStore = create<SettingsState>((set, get) => ({
   error: null,
 
   fetchSettings: async () => {
+    if (isStandaloneMode()) return;
     set({ isLoading: true, error: null });
     try {
       const res = await fetch('/api/settings');

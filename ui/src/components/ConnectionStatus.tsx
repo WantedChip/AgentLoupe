@@ -9,6 +9,7 @@ interface ConnectionStatusProps {
   runId: string | null;
   serverVersion: string | null;
   isReplayed?: boolean;
+  isStandalone?: boolean;
   forkedFromRunId?: string | null;
   onCompareWithParent?: (parentRunId: string, currentRunId: string) => void;
   onClear?: () => void;
@@ -21,11 +22,19 @@ export const ConnectionStatus: React.FC<ConnectionStatusProps> = ({
   runId,
   serverVersion,
   isReplayed = false,
+  isStandalone = false,
   forkedFromRunId,
   onCompareWithParent,
   onClear,
 }) => {
   const getStatusBadge = () => {
+    if (isStandalone) {
+      return {
+        label: 'Standalone (Offline)',
+        colorClass: 'status-connected',
+        icon: <CheckCircle2 size={14} className="status-icon" />,
+      };
+    }
     switch (status) {
       case 'open':
         return {
@@ -113,7 +122,7 @@ export const ConnectionStatus: React.FC<ConnectionStatusProps> = ({
         </div>
       )}
 
-      {onClear && spanCount > 0 && (
+      {onClear && spanCount > 0 && !isStandalone && (
         <button
           onClick={onClear}
           className="clear-button"

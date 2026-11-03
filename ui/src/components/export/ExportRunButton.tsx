@@ -1,14 +1,18 @@
 import React, { useState, useRef, useEffect } from 'react';
-import { Download, Check, AlertCircle, ChevronDown, Archive } from 'lucide-react';
+import { Download, Check, AlertCircle, ChevronDown, Archive, FileCode } from 'lucide-react';
+
+export type ExportFormat = 'json' | 'gz' | 'html';
 
 interface ExportRunButtonProps {
   runId: string | null;
   disabled?: boolean;
+  isStandalone?: boolean;
 }
 
 export const ExportRunButton: React.FC<ExportRunButtonProps> = ({
   runId,
   disabled = false,
+  isStandalone = false,
 }) => {
   const [status, setStatus] = useState<'idle' | 'exporting' | 'success' | 'error'>('idle');
   const [showOptions, setShowOptions] = useState<boolean>(false);
@@ -38,21 +42,30 @@ export const ExportRunButton: React.FC<ExportRunButtonProps> = ({
     };
   }, [showOptions]);
 
-  const handleExport = async (compress: boolean = false) => {
-    if (!runId || disabled || status === 'exporting') return;
+  const handleExport = async (format: ExportFormat = 'html') => {
+    if (!runId || disabled || isStandalone || status === 'exporting') return;
 
     setStatus('exporting');
     setShowOptions(false);
 
     try {
-      const url = `/api/runs/${encodeURIComponent(runId)}/export${compress ? '?compress=true' : ''}`;
+      let url = `/api/runs/${encodeURIComponent(runId)}/export`;
+      let ext = '.loupe.json';
+
+      if (format === 'html') {
+        url = `/api/runs/${encodeURIComponent(runId)}/export/html`;
+        ext = '.html';
+      } else if (format === 'gz') {
+        url = `/api/runs/${encodeURIComponent(runId)}/export?compress=true`;
+        ext = '.loupe.json.gz';
+      }
+
       const res = await fetch(url);
       if (!res.ok) {
         throw new Error(`Export failed: ${res.status} ${res.statusText}`);
       }
 
       const blob = await res.blob();
-      const ext = compress ? '.loupe.json.gz' : '.loupe.json';
       const filename = `${runId}${ext}`;
 
       const downloadUrl = window.URL.createObjectURL(blob);
@@ -73,23 +86,29 @@ export const ExportRunButton: React.FC<ExportRunButtonProps> = ({
     }
   };
 
-  const isDisabled = disabled || !runId;
+  const isDisabled = disabled || !runId || isStandalone;
 
   return (
     <div className="export-run-container" ref={dropdownRef}>
       <div className="export-btn-group">
         <button
           type="button"
-          onClick={() => handleExport(false)}
+          onClick={() => handleExport('html')}
           disabled={isDisabled}
           className={`export-run-btn ${status === 'success' ? 'export-btn-success' : ''} ${status === 'error' ? 'export-btn-error' : ''}`}
           title={
-            isDisabled
+            isStandalone
+              ? 'Offline Standalone Viewer (read-only)'
+              : isDisabled
               ? 'No active run to export'
-              : `Export run ${runId} as .loupe.json bundle`
+              : `Export run ${runId} as standalone offline HTML`
           }
           aria-label={
-            isDisabled ? 'Export Run (disabled)' : `Export Run ${runId}`
+            isStandalone
+              ? 'Offline Standalone Viewer'
+              : isDisabled
+              ? 'Export Run (disabled)'
+              : `Export Run ${runId}`
           }
         >
           {status === 'success' ? (
@@ -110,7 +129,7 @@ export const ExportRunButton: React.FC<ExportRunButtonProps> = ({
           ) : (
             <>
               <Download size={13} className="export-icon" />
-              <span>Save Run</span>
+              <span>Export Run</span>
             </>
           )}
         </button>
@@ -120,7 +139,7 @@ export const ExportRunButton: React.FC<ExportRunButtonProps> = ({
             type="button"
             className={`export-dropdown-toggle ${showOptions ? 'active' : ''}`}
             onClick={() => setShowOptions(!showOptions)}
-            title="Export options (.loupe.json or .loupe.json.gz)"
+            title="Export formats (.html, .loupe.json, or .loupe.json.gz)"
             aria-label="Export options"
           >
             <ChevronDown size={12} />
@@ -134,7 +153,19 @@ export const ExportRunButton: React.FC<ExportRunButtonProps> = ({
             type="button"
             className="export-menu-item"
             role="menuitem"
-            onClick={() => handleExport(false)}
+            onClick={() => handleExport('html')}
+          >
+            <FileCode size={13} className="export-menu-icon text-cyan" />
+            <div className="export-menu-text">
+              <span className="export-menu-title">Standalone HTML (.html)</span>
+              <span className="export-menu-desc">Self-contained zero-network offline viewer</span>
+            </div>
+          </button>
+          <button
+            type="button"
+            className="export-menu-item"
+            role="menuitem"
+            onClick={() => handleExport('json')}
           >
             <Download size={13} className="export-menu-icon" />
             <div className="export-menu-text">
@@ -146,7 +177,7 @@ export const ExportRunButton: React.FC<ExportRunButtonProps> = ({
             type="button"
             className="export-menu-item"
             role="menuitem"
-            onClick={() => handleExport(true)}
+            onClick={() => handleExport('gz')}
           >
             <Archive size={13} className="export-menu-icon" />
             <div className="export-menu-text">

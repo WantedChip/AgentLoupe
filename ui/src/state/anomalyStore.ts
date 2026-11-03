@@ -7,6 +7,7 @@ import {
 } from '../types/anomalies';
 import { Span } from '../types/span';
 import { useSpanStore } from './spanStore';
+import { isStandaloneMode } from '../lib/standaloneBundle';
 
 export interface AnomalyState {
   anomalies: AnomalyFlag[];
@@ -19,11 +20,12 @@ export interface AnomalyState {
   fetchSpanDetails: (spanId: string) => Promise<SpanDetailsResponse | null>;
   addAnomaly: (flag: AnomalyFlag) => void;
   addRationale: (rationale: DecisionRationale) => void;
+  hydrateFromBundle: (anomalies: AnomalyFlag[], rationales: DecisionRationale[]) => void;
   syncFromSpans: (spans: Span[]) => void;
   clear: () => void;
 }
 
-export const useAnomalyStore = create<AnomalyState>((set) => ({
+export const useAnomalyStore = create<AnomalyState>((set, get) => ({
   anomalies: [],
   rationales: [],
   isLoading: false,
@@ -31,7 +33,7 @@ export const useAnomalyStore = create<AnomalyState>((set) => ({
   activeRunId: null,
 
   fetchForRun: async (runId: string) => {
-    if (!runId) return;
+    if (!runId || isStandaloneMode()) return;
 
     set({ isLoading: true, error: null, activeRunId: runId });
 
@@ -87,6 +89,19 @@ export const useAnomalyStore = create<AnomalyState>((set) => ({
 
   fetchSpanDetails: async (spanId: string) => {
     if (!spanId) return null;
+    if (isStandaloneMode()) {
+      const store = get();
+      const span = useSpanStore.getState().spans.find((s) => s.span_id === spanId);
+      if (!span) return null;
+      const rationale = store.rationales.find((r) => r.span_id === spanId) || null;
+      const flags = store.anomalies.filter((a) => a.span_id === spanId);
+      return {
+        ...span,
+        rationale,
+        anomalies: flags,
+        anomaly_flags: flags,
+      };
+    }
     try {
       const res = await fetch(`/api/spans/${encodeURIComponent(spanId)}/details`);
       if (!res.ok) return null;
@@ -149,6 +164,14 @@ export const useAnomalyStore = create<AnomalyState>((set) => ({
       return { rationales: [...state.rationales, rationale] };
     }),
 
+  hydrateFromBundle: (anomalies: AnomalyFlag[], rationales: DecisionRationale[]) =>
+    set({
+      anomalies: anomalies || [],
+      rationales: rationales || [],
+      isLoading: false,
+      error: null,
+    }),
+
   syncFromSpans: (spans: Span[]) => {
     if (!spans || spans.length === 0) return;
 
@@ -188,6 +211,7 @@ export const useAnomalyStore = create<AnomalyState>((set) => ({
 
 // Two-way subscription to spanStore for automatic fetching & extraction
 useSpanStore.subscribe((spanState, prevState) => {
+  if (isStandaloneMode()) return;
   const currentRunId = spanState.runId;
   const store = useAnomalyStore.getState();
 

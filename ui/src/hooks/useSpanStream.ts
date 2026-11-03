@@ -1,6 +1,7 @@
 import { useEffect, useRef } from 'react';
 import { SpanStreamClient } from '../lib/ws-client';
 import { useSpanStore } from '../state/spanStore';
+import { isStandaloneMode } from '../lib/standaloneBundle';
 
 export function useSpanStream(url?: string) {
   const spans = useSpanStore((state) => state.spans);
@@ -18,6 +19,12 @@ export function useSpanStream(url?: string) {
   const clientRef = useRef<SpanStreamClient | null>(null);
 
   useEffect(() => {
+    // In standalone offline mode, do not connect WebSocket or poll
+    if (isStandaloneMode()) {
+      setStatus('closed');
+      return;
+    }
+
     const client = new SpanStreamClient({
       url,
       onStatusChange: (newStatus) => {

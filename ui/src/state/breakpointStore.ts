@@ -1,6 +1,7 @@
 import { create } from 'zustand';
 import { Span } from '../types/span';
 import { BreakpointRequest } from '../types/fork';
+import { isStandaloneMode } from '../lib/standaloneBundle';
 
 export interface BreakpointState {
   breakpoints: Set<string>;
@@ -21,6 +22,7 @@ export const useBreakpointStore = create<BreakpointState>((set, get) => ({
   error: null,
 
   fetchBreakpoints: async () => {
+    if (isStandaloneMode()) return;
     set({ loading: true, error: null });
     try {
       const resp = await fetch('/api/breakpoints');
@@ -37,6 +39,7 @@ export const useBreakpointStore = create<BreakpointState>((set, get) => ({
   },
 
   setBreakpoint: async (nodeName: string) => {
+    if (isStandaloneMode()) return;
     const cleanName = nodeName.trim();
     if (!cleanName) return;
 
@@ -64,6 +67,7 @@ export const useBreakpointStore = create<BreakpointState>((set, get) => ({
   },
 
   removeBreakpoint: async (nodeName: string) => {
+    if (isStandaloneMode()) return;
     const cleanName = nodeName.trim();
     if (!cleanName) return;
 
@@ -91,6 +95,7 @@ export const useBreakpointStore = create<BreakpointState>((set, get) => ({
   },
 
   toggleBreakpoint: async (nodeName: string) => {
+    if (isStandaloneMode()) return;
     const cleanName = nodeName.trim();
     if (!cleanName) return;
 
@@ -103,6 +108,7 @@ export const useBreakpointStore = create<BreakpointState>((set, get) => ({
   },
 
   clearBreakpoints: async () => {
+    if (isStandaloneMode()) return;
     set({ breakpoints: new Set<string>() });
     try {
       const req: BreakpointRequest = { action: 'clear' };
