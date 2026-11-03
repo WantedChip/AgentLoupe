@@ -27,6 +27,13 @@ from pydantic import BaseModel, Field
 from starlette.staticfiles import StaticFiles
 
 from agentloupe._version import __version__
+from agentloupe.models.playground import (
+    PlaygroundCompletion,
+    PlaygroundMessage,
+    PlaygroundRequest,
+    PlaygroundResponse,
+    PlaygroundUsage,
+)
 from agentloupe.analysis.baseline import record_span_metrics
 from agentloupe.capture.rationale import extract_decision_rationale
 from agentloupe.otel.semconv import (
@@ -1317,6 +1324,244 @@ def create_app(
             "redaction_enabled": updated_cfg.enabled,
             "categories": updated_cfg.categories,
         }
+
+    @app.post("/api/runs/{run_id}/spans/{span_id}/playground", response_model=PlaygroundResponse)
+    async def playground_span_endpoint(
+        run_id: str,
+        span_id: str,
+        payload: PlaygroundRequest | None = None,
+    ) -> PlaygroundResponse:
+        """Re-fire a model completion span with optional message / parameter overrides."""
+        from agentloupe.models.playground import (
+            PlaygroundCompletion,
+            PlaygroundResponse,
+            PlaygroundUsage,
+        )
+        from agentloupe.services.credentials import (
+            MissingCredentialError,
+            get_credential_manager,
+        )
+        from agentloupe.services.llm_dispatch import (
+            ProviderAPIError,
+            ProviderConnectionError,
+            UnsupportedProviderError,
+            dispatch_completion,
+            extract_completion_from_span,
+            extract_latency_from_span,
+            extract_messages_from_span,
+            get_dispatch_registry,
+            infer_provider_from_model,
+        )
+        from agentloupe.storage.db import get_span_details
+
+        state.record_activity()
+
+        span_details = get_span_details(span_id, db_path=state.db_path)
+        if span_details is None:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail=f"Span '{span_id}' not found",
+            )
+
+        # Validate run_id matches span
+        span_run_id = (
+            span_details.get("run_id")
+            or span_details.get("attributes", {}).get("agentloupe.run_id")
+            or span_details.get("trace_id")
+        )
+        if span_run_id and span_run_id != run_id:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail=f"Span '{span_id}' belongs to run '{span_run_id}', not '{run_id}'",
+            )
+
+        # Validate span is a model completion span (strictly gen_ai.operation.name == 'chat')
+        attributes = span_details.get("attributes", {})
+        op_name = attributes.get("gen_ai.operation.name")
+        if op_name != "chat":
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail=(
+                    f"Unsupported span type: operation '{op_name or 'none'}' is not supported. "
+                    "Playground strictly targets model completion spans (gen_ai.operation.name = 'chat'), "
+                    "excluding tool and non-chat spans."
+                ),
+            )
+
+        # Resolve provider
+        provider = None
+        if payload and payload.provider:
+            provider = payload.provider.strip()
+        if not provider:
+            provider = attributes.get("gen_ai.system") or attributes.get("gen_ai.provider.name")
+        if not provider:
+            # Try to infer from model name
+            model_candidate = (
+                (payload.model if payload else None)
+                or attributes.get("gen_ai.request.model")
+                or attributes.get("gen_ai.response.model")
+            )
+            if model_candidate:
+                provider = infer_provider_from_model(str(model_candidate))
+
+        reg = get_dispatch_registry()
+        if not provider:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail=(
+                    "Could not determine LLM provider from span attributes. "
+                    f"Please provide 'provider' in request body. Supported: {', '.join(reg.supported_providers())}"
+                ),
+            )
+
+        p_norm = provider.lower().replace("-", "_")
+        if reg.get(p_norm) is None:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail=f"Unsupported provider: '{provider}'. Supported providers are: {', '.join(reg.supported_providers())}.",
+            )
+
+        # Resolve model
+        model = None
+        if payload and payload.model:
+            model = payload.model.strip()
+        if not model:
+            model = attributes.get("gen_ai.request.model") or attributes.get("gen_ai.response.model")
+        if not model:
+            span_name = span_details.get("name", "")
+            if span_name.lower().startswith("chat "):
+                model = span_name[5:].strip()
+            elif span_name:
+                model = span_name
+
+        if not model:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Could not determine model from span attributes. Please specify 'model' in request body.",
+            )
+
+        # Resolve parameters (temperature, max_tokens, top_p)
+        temperature = payload.temperature if (payload and payload.temperature is not None) else None
+        if temperature is None and "gen_ai.request.temperature" in attributes:
+            try:
+                temperature = float(attributes["gen_ai.request.temperature"])
+            except (ValueError, TypeError):
+                pass
+
+        max_tokens = payload.max_tokens if (payload and payload.max_tokens is not None) else None
+        if max_tokens is None and "gen_ai.request.max_tokens" in attributes:
+            try:
+                max_tokens = int(attributes["gen_ai.request.max_tokens"])
+            except (ValueError, TypeError):
+                pass
+
+        top_p = payload.top_p if (payload and payload.top_p is not None) else None
+        if top_p is None and "gen_ai.request.top_p" in attributes:
+            try:
+                top_p = float(attributes["gen_ai.request.top_p"])
+            except (ValueError, TypeError):
+                pass
+
+        # Resolve messages
+        messages = None
+        if payload and payload.messages:
+            messages = payload.messages
+        else:
+            messages = extract_messages_from_span(span_details)
+
+        if not messages:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail=f"No input messages found on span '{span_id}'. Please specify 'messages' in request body.",
+            )
+
+        # Resolve credentials
+        cred_mgr = get_credential_manager()
+        explicit_key = payload.api_key if payload else None
+        explicit_base_url = payload.base_url if payload else None
+
+        base_url = cred_mgr.get_base_url(p_norm, explicit_base_url=explicit_base_url)
+
+        # Check API key requirement
+        is_local = "localhost" in base_url.lower() or "127.0.0.1" in base_url.lower()
+        key_required = p_norm not in ("ollama",) and not (p_norm in ("openai_compatible", "vllm") and is_local)
+
+        api_key: str | None = None
+        if key_required:
+            try:
+                api_key = cred_mgr.require_api_key(p_norm, explicit_key=explicit_key)
+            except MissingCredentialError as exc:
+                raise HTTPException(
+                    status_code=status.HTTP_400_BAD_REQUEST,
+                    detail=str(exc),
+                )
+        else:
+            api_key = cred_mgr.get_api_key(p_norm, explicit_key=explicit_key) or ("ollama" if is_local else None)
+
+        # Outbound call
+        extra_params = payload.extra_params if payload else None
+        try:
+            dispatch_res = await dispatch_completion(
+                provider=p_norm,
+                model=str(model),
+                messages=messages,
+                temperature=temperature,
+                max_tokens=max_tokens,
+                top_p=top_p,
+                api_key=api_key,
+                base_url=base_url,
+                extra_params=extra_params,
+                registry=reg,
+            )
+        except UnsupportedProviderError as exc:
+            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc))
+        except MissingCredentialError as exc:
+            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc))
+        except ProviderAPIError as exc:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail=f"Provider '{provider}' returned HTTP {exc.status_code}: {exc.message}",
+            )
+        except ProviderConnectionError as exc:
+            raise HTTPException(
+                status_code=status.HTTP_502_BAD_GATEWAY,
+                detail=f"Failed connecting to provider '{provider}': {exc.message}",
+            )
+        except Exception as exc:
+            logger.exception("Unexpected error in playground dispatch: %s", exc)
+            raise HTTPException(
+                status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+                detail=f"Playground execution failed: {exc}",
+            )
+
+        original_completion = extract_completion_from_span(span_details)
+        original_latency = extract_latency_from_span(span_details)
+        original_model = attributes.get("gen_ai.request.model") or attributes.get("gen_ai.response.model")
+
+        return PlaygroundResponse(
+            span_id=span_id,
+            run_id=run_id,
+            provider=p_norm,
+            model=str(model),
+            messages=messages,
+            temperature=temperature,
+            max_tokens=max_tokens,
+            top_p=top_p,
+            completion=PlaygroundCompletion(
+                content=dispatch_res.content,
+                role=dispatch_res.role,
+                finish_reason=dispatch_res.finish_reason,
+            ),
+            usage=PlaygroundUsage(
+                input_tokens=dispatch_res.input_tokens,
+                output_tokens=dispatch_res.output_tokens,
+                total_tokens=dispatch_res.total_tokens,
+            ),
+            latency_ms=dispatch_res.latency_ms,
+            original_completion=original_completion,
+            original_latency_ms=original_latency,
+            original_model=str(original_model) if original_model else None,
+        )
 
 
 

@@ -1,0 +1,51 @@
+"""Services package for AgentLoupe."""
+
+from agentloupe.services.credentials import (
+    CredentialManager,
+    MissingCredentialError,
+    get_credential_manager,
+    reset_credential_manager,
+)
+from agentloupe.services.llm_dispatch import (
+    AnthropicAdapter,
+    DispatchRegistry,
+    DispatchResult,
+    LLMAdapter,
+    OpenAIAdapter,
+    OpenAICompatibleAdapter,
+    ProviderAPIError,
+    ProviderConnectionError,
+    UnsupportedProviderError,
+    default_registry,
+    dispatch_completion,
+    extract_completion_from_span,
+    extract_latency_from_span,
+    extract_messages_from_span,
+    get_dispatch_registry,
+    infer_provider_from_model,
+    parse_messages_payload,
+)
+
+__all__ = [
+    "AnthropicAdapter",
+    "CredentialManager",
+    "DispatchRegistry",
+    "DispatchResult",
+    "LLMAdapter",
+    "MissingCredentialError",
+    "OpenAIAdapter",
+    "OpenAICompatibleAdapter",
+    "ProviderAPIError",
+    "ProviderConnectionError",
+    "UnsupportedProviderError",
+    "default_registry",
+    "dispatch_completion",
+    "extract_completion_from_span",
+    "extract_latency_from_span",
+    "extract_messages_from_span",
+    "get_credential_manager",
+    "get_dispatch_registry",
+    "infer_provider_from_model",
+    "parse_messages_payload",
+    "reset_credential_manager",
+]

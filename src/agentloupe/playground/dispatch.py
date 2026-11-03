@@ -1,0 +1,41 @@
+"""Re-export of LLM dispatch services."""
+
+from agentloupe.services.llm_dispatch import (
+    AnthropicAdapter,
+    DispatchRegistry,
+    DispatchResult,
+    LLMAdapter,
+    OpenAIAdapter,
+    OpenAICompatibleAdapter,
+    ProviderAPIError,
+    ProviderConnectionError,
+    UnsupportedProviderError,
+    default_registry,
+    dispatch_completion,
+    extract_completion_from_span,
+    extract_latency_from_span,
+    extract_messages_from_span,
+    get_dispatch_registry,
+    infer_provider_from_model,
+    parse_messages_payload,
+)
+
+__all__ = [
+    "AnthropicAdapter",
+    "DispatchRegistry",
+    "DispatchResult",
+    "LLMAdapter",
+    "OpenAIAdapter",
+    "OpenAICompatibleAdapter",
+    "ProviderAPIError",
+    "ProviderConnectionError",
+    "UnsupportedProviderError",
+    "default_registry",
+    "dispatch_completion",
+    "extract_completion_from_span",
+    "extract_latency_from_span",
+    "extract_messages_from_span",
+    "get_dispatch_registry",
+    "infer_provider_from_model",
+    "parse_messages_payload",
+]
