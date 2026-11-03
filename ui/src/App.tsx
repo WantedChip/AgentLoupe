@@ -14,6 +14,8 @@ import { RunDiffView } from './components/diff/RunDiffView';
 import { StateInspector } from './components/inspector/StateInspector';
 import { ForkModal } from './components/fork/ForkModal';
 import { SettingsModal } from './components/common/SettingsModal';
+import { PlaygroundModal } from './components/playground/PlaygroundModal';
+import { usePlaygroundStore } from './state/playgroundStore';
 import { SessionBar } from './components/session/SessionBar';
 import { useSessionStore } from './state/sessionStore';
 import { useSettingsStore } from './state/settingsStore';
@@ -387,6 +389,9 @@ export const App: React.FC = () => {
               isOpen={isInspectorOpen}
               onClose={() => setInspectorOpen(false)}
               onFork={handleOpenFork}
+              onOpenPlayground={(span) =>
+                usePlaygroundStore.getState().openPlayground(span, span.run_id || runId || '')
+              }
             />
           </aside>
         )}
@@ -409,6 +414,9 @@ export const App: React.FC = () => {
         isOpen={isSettingsOpen}
         onClose={() => setIsSettingsOpen(false)}
       />
+
+      {/* Interactive LLM Playground Re-fire Modal */}
+      <PlaygroundModal />
     </div>
   );
 };

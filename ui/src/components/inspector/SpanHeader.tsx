@@ -17,10 +17,13 @@ import {
   ArrowRight,
   AlertTriangle,
   Shield,
+  Play,
 } from 'lucide-react';
 import { renderStringWithRedaction } from './AttributeTree';
 import { useBreakpointStore, hasBreakpoint } from '../../state/breakpointStore';
 import { useAnomalyStore } from '../../state/anomalyStore';
+import { usePlaygroundStore } from '../../state/playgroundStore';
+import { isPlaygroundEligible } from '../../types/playground';
 import {
   AnomalyFlag,
   DecisionRationale,
@@ -37,6 +40,7 @@ export interface SpanHeaderProps {
   onClose?: () => void;
   onCopyRawJson?: () => void;
   onFork?: (span: Span) => void;
+  onOpenPlayground?: (span: Span) => void;
 }
 
 /**
@@ -67,6 +71,7 @@ export const SpanHeader: React.FC<SpanHeaderProps> = ({
   onClose,
   onCopyRawJson,
   onFork,
+  onOpenPlayground,
 }) => {
   const [copied, setCopied] = useState(false);
   const [copiedId, setCopiedId] = useState<'span' | 'trace' | null>(null);
@@ -189,6 +194,26 @@ export const SpanHeader: React.FC<SpanHeaderProps> = ({
             >
               <GitFork size={13} />
               <span>Fork</span>
+            </button>
+          )}
+
+          {/* Playground button: strictly visible ONLY on qualifying chat spans */}
+          {isPlaygroundEligible(span) && (
+            <button
+              type="button"
+              className="inspector-header-action-btn playground-btn"
+              onClick={() => {
+                if (onOpenPlayground) {
+                  onOpenPlayground(span);
+                } else {
+                  usePlaygroundStore.getState().openPlayground(span, span.run_id);
+                }
+              }}
+              title="Open prompt in Playground to edit and re-fire"
+              aria-label="Open in Playground"
+            >
+              <Play size={13} fill="currentColor" />
+              <span>Playground</span>
             </button>
           )}
 

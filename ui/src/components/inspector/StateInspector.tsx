@@ -27,6 +27,7 @@ export interface StateInspectorProps {
   isOpen: boolean;
   onClose?: () => void;
   onFork?: (span: Span) => void;
+  onOpenPlayground?: (span: Span) => void;
 }
 
 export const StateInspector: React.FC<StateInspectorProps> = ({
@@ -36,6 +37,7 @@ export const StateInspector: React.FC<StateInspectorProps> = ({
   isOpen,
   onClose,
   onFork,
+  onOpenPlayground,
 }) => {
   const [activeTab, setActiveTab] = useState<InspectorTab>('attributes');
   const [copiedRaw, setCopiedRaw] = useState<boolean>(false);
@@ -116,7 +118,12 @@ export const StateInspector: React.FC<StateInspectorProps> = ({
   return (
     <div className="state-inspector-panel">
       {/* Top Span Header */}
-      <SpanHeader span={selectedSpan} onClose={onClose} onFork={onFork} />
+      <SpanHeader
+        span={selectedSpan}
+        onClose={onClose}
+        onFork={onFork}
+        onOpenPlayground={onOpenPlayground}
+      />
 
       {/* Tabs Switcher Navigation */}
       <div className="inspector-tabs-nav" role="tablist" aria-label="Inspector Sections">
