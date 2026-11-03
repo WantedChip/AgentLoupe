@@ -14,6 +14,7 @@ export interface SpanState {
   addSpans: (spans: Span[]) => void;
   setStatus: (status: ConnectionStatusType) => void;
   setRunId: (runId: string | null) => void;
+  selectRun: (runId: string | null) => void;
   setServerVersion: (version: string) => void;
   selectSpan: (id: string | null) => void;
   selectNode: (id: string | null) => void;
@@ -94,6 +95,8 @@ export const useSpanStore = create<SpanState>((set) => ({
   setStatus: (status: ConnectionStatusType) => set({ status }),
 
   setRunId: (runId: string | null) => set({ runId }),
+
+  selectRun: (runId: string | null) => set({ runId }),
 
   setServerVersion: (serverVersion: string) => set({ serverVersion }),
 

@@ -15,6 +15,8 @@ import { StateInspector } from './components/inspector/StateInspector';
 import { ForkModal } from './components/fork/ForkModal';
 import { SettingsModal } from './components/common/SettingsModal';
 import { PlaygroundModal } from './components/playground/PlaygroundModal';
+import { SearchBar } from './components/search/SearchBar';
+import { SearchModal } from './components/search/SearchModal';
 import { usePlaygroundStore } from './state/playgroundStore';
 import { SessionBar } from './components/session/SessionBar';
 import { useSessionStore } from './state/sessionStore';
@@ -150,6 +152,7 @@ export const App: React.FC = () => {
         </div>
 
         <div className="header-actions">
+          <SearchBar />
           <UsageCounter />
           <ImportRunButton />
           <ExportRunButton
@@ -417,6 +420,9 @@ export const App: React.FC = () => {
 
       {/* Interactive LLM Playground Re-fire Modal */}
       <PlaygroundModal />
+
+      {/* Global Full-Text Search Palette Modal */}
+      <SearchModal />
     </div>
   );
 };

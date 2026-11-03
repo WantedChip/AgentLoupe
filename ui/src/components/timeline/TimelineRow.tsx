@@ -114,6 +114,8 @@ export const TimelineRow: React.FC<TimelineRowProps> = ({
 
   return (
     <div
+      id={`timeline-row-${span.span_id}`}
+      data-span-id={span.span_id}
       className={rowClasses}
       onClick={handleRowClick}
       title={tooltipText}
