@@ -282,6 +282,15 @@ def import_run_bundle(
                     anomaly_rows,
                 )
 
+            # 6. Index spans into full-text search index (Phase v0.6.3)
+            if span_rows:
+                try:
+                    from agentloupe.search.indexer import index_span_rows
+                    index_span_rows(span_rows, event_rows, db_path=conn)
+                except Exception as exc:
+                    logger.debug("Failed to index imported spans for search: %s", exc)
+
+
         return len(span_rows), len(checkpoint_rows)
     finally:
         conn.close()

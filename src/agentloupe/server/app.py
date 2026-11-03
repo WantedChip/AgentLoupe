@@ -15,7 +15,7 @@ import sys
 import time
 from typing import Any, AsyncGenerator
 
-from fastapi import FastAPI, HTTPException, Request, Response, WebSocket, WebSocketDisconnect, status
+from fastapi import FastAPI, HTTPException, Query, Request, Response, WebSocket, WebSocketDisconnect, status
 from google.protobuf import json_format
 from opentelemetry.proto.collector.trace.v1.trace_service_pb2 import (
     ExportTraceServiceRequest,
@@ -411,6 +411,14 @@ def save_span_rows(
                     evaluate_run_anomalies(r_id, db_path=conn)
                 except Exception as exc:
                     logger.debug("Failed to evaluate run anomalies for %s: %s", r_id, exc)
+
+            # Automatically index span rows into full-text search index (Phase v0.6.3)
+            try:
+                from agentloupe.search.indexer import index_span_rows
+                index_span_rows(span_rows, event_rows, db_path=conn)
+            except Exception as exc:
+                logger.debug("Failed to index span rows for search: %s", exc)
+
     finally:
         conn.close()
 
@@ -1563,7 +1571,25 @@ def create_app(
             original_model=str(original_model) if original_model else None,
         )
 
+    @app.get("/api/search")
+    async def search_endpoint(
+        q: str = Query("", description="Full-text search query string"),
+        limit: int = Query(50, ge=1, le=200, description="Max results to return"),
+        run_id: str | None = Query(None, description="Optional run ID to filter"),
+        category: str | None = Query(None, description="Optional category filter (prompt, rationale, tool, completion, span)"),
+    ) -> dict[str, Any]:
+        """Full-text lexical search with BM25 ranking across prompts, rationales, tool calls, and completions."""
+        state.record_activity()
+        from agentloupe.search.indexer import search
 
+        res = search(
+            query=q,
+            run_id=run_id,
+            category=category,
+            limit=limit,
+            db_path=state.db_path,
+        )
+        return res.to_dict()
 
     # Mount frontend static distribution if built
     ui_dist_candidates = [

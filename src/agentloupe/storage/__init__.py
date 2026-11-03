@@ -31,6 +31,19 @@ from agentloupe.storage.db import (
     set_setting,
     upsert_node_baseline,
     upsert_session,
+    # Phase v0.6.3 Search
+    MAX_TOOL_OUTPUT_LENGTH,
+    SearchResponse,
+    SearchResult,
+    ensure_search_index,
+    index_decision_rationale,
+    index_span,
+    index_span_rows,
+    index_spans,
+    index_tool_call,
+    reindex_all,
+    sanitize_fts5_query,
+    search,
 )
 
 __all__ = [
@@ -64,4 +77,16 @@ __all__ = [
     "set_setting",
     "upsert_node_baseline",
     "upsert_session",
+    "MAX_TOOL_OUTPUT_LENGTH",
+    "SearchResult",
+    "SearchResponse",
+    "search",
+    "sanitize_fts5_query",
+    "ensure_search_index",
+    "index_span",
+    "index_spans",
+    "index_span_rows",
+    "index_decision_rationale",
+    "index_tool_call",
+    "reindex_all",
 ]

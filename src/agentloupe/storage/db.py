@@ -97,6 +97,20 @@ def init_db(db_path: str | Path | None = None) -> sqlite3.Connection:
     schema_sql = get_schema_sql()
     conn.executescript(schema_sql)
     conn.commit()
+
+    # Ensure search_index virtual table and triggers exist (Phase v0.6.3)
+    from agentloupe.search.indexer import ensure_search_index, reindex_all
+    ensure_search_index(conn)
+
+    # Automatically backfill search index if empty and spans exist
+    try:
+        cur_search = conn.execute("SELECT count(*) FROM search_index;").fetchone()
+        cur_spans = conn.execute("SELECT count(*) FROM spans;").fetchone()
+        if cur_search and cur_search[0] == 0 and cur_spans and cur_spans[0] > 0:
+            reindex_all(db_path=conn)
+    except Exception:
+        pass
+
     return conn
 
 
@@ -1436,6 +1450,24 @@ def get_all_settings(
     finally:
         if should_close:
             conn.close()
+
+
+# --- Full-Text Search Re-exports (Phase v0.6.3) ---
+from agentloupe.search.indexer import (
+    MAX_TOOL_OUTPUT_LENGTH,
+    SearchResponse,
+    SearchResult,
+    ensure_search_index,
+    index_decision_rationale,
+    index_span,
+    index_span_rows,
+    index_spans,
+    index_tool_call,
+    reindex_all,
+    sanitize_fts5_query,
+    search,
+)
+
 
 
 

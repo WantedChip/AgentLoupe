@@ -95,6 +95,20 @@ from agentloupe.redaction import (
     reset_redaction_config,
     set_redaction_config,
 )
+from agentloupe.search import (
+    MAX_TOOL_OUTPUT_LENGTH,
+    SearchResponse,
+    SearchResult,
+    ensure_search_index,
+    index_decision_rationale,
+    index_span,
+    index_span_rows,
+    index_spans,
+    index_tool_call,
+    reindex_all,
+    sanitize_fts5_query,
+    search,
+)
 from agentloupe.replay.breakpoints import (
     ActiveSession,
     check_breakpoint,
@@ -366,4 +380,17 @@ __all__ = [
     "wrap_mcp_client",
     "wrap_mcp_server_tool",
     "wrap_mcp_tool_call",
+    # Search symbols (Phase v0.6.3)
+    "MAX_TOOL_OUTPUT_LENGTH",
+    "SearchResult",
+    "SearchResponse",
+    "search",
+    "sanitize_fts5_query",
+    "ensure_search_index",
+    "index_span",
+    "index_spans",
+    "index_span_rows",
+    "index_decision_rationale",
+    "index_tool_call",
+    "reindex_all",
 ]

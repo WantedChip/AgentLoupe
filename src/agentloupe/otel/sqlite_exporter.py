@@ -297,6 +297,14 @@ class SQLiteSpanExporter(SpanExporter):
                             evaluate_run_anomalies(r_id, db_path=self._conn)
                         except Exception as exc:
                             logger.debug("Error evaluating run anomalies for run %s: %s", r_id, exc)
+
+                    # Automatically index spans into full-text search index (Phase v0.6.3)
+                    try:
+                        from agentloupe.search.indexer import index_spans
+                        index_spans(spans, db_path=self._conn)
+                    except Exception as exc:
+                        logger.debug("Error indexing spans for search: %s", exc)
+
             return SpanExportResult.SUCCESS
         except sqlite3.Error as exc:
             logger.exception("SQLite error exporting spans: %s", exc)

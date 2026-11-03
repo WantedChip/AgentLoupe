@@ -133,6 +133,42 @@ CREATE TABLE IF NOT EXISTS settings (
     updated_at INTEGER NOT NULL
 );
 
+-- Phase v0.6.3 Foundation: Full-Text Search (SQLite FTS5 + Okapi BM25)
+CREATE VIRTUAL TABLE IF NOT EXISTS search_index USING fts5(
+    run_id UNINDEXED,
+    span_id UNINDEXED,
+    category UNINDEXED,
+    name,
+    content
+);
+
+-- Triggers for real-time synchronization of decision_rationale into search_index
+CREATE TRIGGER IF NOT EXISTS trg_decision_rationale_search_insert AFTER INSERT ON decision_rationale
+BEGIN
+    DELETE FROM search_index WHERE span_id = new.span_id AND category = 'rationale';
+    INSERT INTO search_index (run_id, span_id, category, name, content)
+    VALUES (new.run_id, new.span_id, 'rationale', coalesce(new.node_name, 'rationale'), coalesce(new.reason, ''));
+END;
+
+CREATE TRIGGER IF NOT EXISTS trg_decision_rationale_search_update AFTER UPDATE ON decision_rationale
+BEGIN
+    DELETE FROM search_index WHERE span_id = old.span_id AND category = 'rationale';
+    INSERT INTO search_index (run_id, span_id, category, name, content)
+    VALUES (new.run_id, new.span_id, 'rationale', coalesce(new.node_name, 'rationale'), coalesce(new.reason, ''));
+END;
+
+CREATE TRIGGER IF NOT EXISTS trg_decision_rationale_search_delete AFTER DELETE ON decision_rationale
+BEGIN
+    DELETE FROM search_index WHERE span_id = old.span_id AND category = 'rationale';
+END;
+
+-- Clean up search index entries when a span is deleted
+CREATE TRIGGER IF NOT EXISTS trg_spans_search_delete AFTER DELETE ON spans
+BEGIN
+    DELETE FROM search_index WHERE span_id = old.span_id;
+END;
+
+
 
 
 
