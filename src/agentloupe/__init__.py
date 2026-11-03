@@ -43,6 +43,13 @@ from agentloupe.diff.schema import (
     StateDiff,
     ValueDiff,
 )
+from agentloupe.export import (
+    EXPORT_SCHEMA_VERSION,
+    McpServerExecutionExport,
+    McpToolCallExport,
+    build_export_bundle,
+    load_export_bundle,
+)
 from agentloupe.integrations.langgraph import (
     AgentLoupeCallbackHandler,
     clear_thread_run_mappings,
@@ -240,6 +247,7 @@ __all__ = [
     "DispatchRegistry",
     "DispatchResult",
     "DivergingEdge",
+    "EXPORT_SCHEMA_VERSION",
     "FLAG_RUNAWAY_LOOP",
     "FLAG_SPIKE_COST",
     "FLAG_SPIKE_LATENCY",
@@ -255,6 +263,8 @@ __all__ = [
     "MIN_BASELINE_SAMPLES",
     "McpCallContext",
     "McpServerExecutionContext",
+    "McpServerExecutionExport",
+    "McpToolCallExport",
     "MissingCredentialError",
     "NodeBaselineRecord",
     "OpenAIAdapter",
@@ -285,6 +295,7 @@ __all__ = [
     "ValueDiff",
     "__version__",
     "app",
+    "build_export_bundle",
     "build_run_bundle",
     "check_breakpoint",
     "check_runaway_loop",
@@ -349,6 +360,7 @@ __all__ = [
     "is_breakpoint",
     "link_session_run",
     "list_sessions",
+    "load_export_bundle",
     "load_run_bundle",
     "mask_pii",
     "parse_bundle",

@@ -914,6 +914,49 @@ def create_app(
                 },
             )
 
+    @app.get("/api/runs/{run_id}/export/bundle.json")
+    async def export_run_bundle_json_endpoint(
+        run_id: str,
+        download: bool = Query(False, description="Whether to trigger file download via attachment header"),
+    ) -> Response:
+        """Export a self-contained portable run bundle JSON document.
+
+        Carries all telemetry needed to fully render the run offline:
+        run metadata, full spans, nested MCP tool calls, decision rationales,
+        checkpoints, anomaly flags, and timing statistics.
+        """
+        from agentloupe.export.bundle import build_export_bundle
+
+        state.record_activity()
+
+        try:
+            bundle = build_export_bundle(run_id, db_path=state.db_path)
+        except Exception as exc:
+            logger.exception("Failed to build export bundle for run_id %s: %s", run_id, exc)
+            raise HTTPException(
+                status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+                detail=f"Database error building export bundle: {exc}",
+            )
+
+        if not bundle.spans and not bundle.checkpoints:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail=f"Run '{run_id}' not found or contains no telemetry data",
+            )
+
+        json_bytes = bundle.to_json(deterministic=True).encode("utf-8")
+        disposition_type = "attachment" if download else "inline"
+        filename = f"{run_id}.bundle.json"
+
+        return Response(
+            content=json_bytes,
+            media_type="application/json",
+            headers={
+                "Content-Disposition": f'{disposition_type}; filename="{filename}"',
+                "Content-Length": str(len(json_bytes)),
+            },
+        )
+
     @app.post("/api/runs/import")
     async def import_run_endpoint(
         request: Request,

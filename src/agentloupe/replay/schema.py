@@ -280,6 +280,63 @@ class AnomalyFlagRecordExport(BaseModel):
 AnomalyFlagExport = AnomalyFlagRecordExport
 
 
+class McpServerExecutionExport(BaseModel):
+    """Represents a server-side MCP tool execution span in an exported run bundle."""
+
+    model_config = ConfigDict(extra="allow")
+
+    span_id: str
+    parent_span_id: str | None = None
+    server_name: str | None = None
+    tool_name: str
+    arguments: Any = None
+    result: Any = None
+    status: str = "UNSET"
+    status_message: str | None = None
+    start_time: int = 0
+    end_time: int | None = None
+    duration_ms: float | None = None
+    attributes: dict[str, Any] = Field(default_factory=dict)
+
+    def to_dict(self) -> dict[str, Any]:
+        """Convert into a JSON-compatible dictionary."""
+        return self.model_dump(mode="json")
+
+
+class McpToolCallExport(BaseModel):
+    """Represents a client-side MCP tool call and its nested server execution(s)."""
+
+    model_config = ConfigDict(extra="allow")
+
+    call_id: str | None = None
+    span_id: str
+    parent_span_id: str | None = None
+    server_name: str | None = None
+    tool_name: str
+    arguments: Any = None
+    result: Any = None
+    status: str = "UNSET"
+    status_message: str | None = None
+    start_time: int = 0
+    end_time: int | None = None
+    duration_ms: float | None = None
+    attributes: dict[str, Any] = Field(default_factory=dict)
+    server_execution: McpServerExecutionExport | None = None
+    server_executions: list[McpServerExecutionExport] = Field(default_factory=list)
+
+    def model_post_init(self, __context: Any) -> None:
+        if self.call_id is None:
+            self.call_id = self.span_id
+        if self.server_execution is None and self.server_executions:
+            self.server_execution = self.server_executions[0]
+        elif self.server_execution is not None and not self.server_executions:
+            self.server_executions = [self.server_execution]
+
+    def to_dict(self) -> dict[str, Any]:
+        """Convert into a JSON-compatible dictionary."""
+        return self.model_dump(mode="json")
+
+
 class RunMetadata(BaseModel):
     """Metadata describing a recorded run execution."""
 
@@ -294,66 +351,96 @@ class RunMetadata(BaseModel):
     total_checkpoints: int = 0
     total_rationales: int = 0
     total_anomalies: int = 0
+    total_mcp_calls: int = 0
+    bundle_size_bytes: int | None = None
     labels: dict[str, Any] = Field(default_factory=dict)
     thread_id: str | None = None
     agentloupe_version: str | None = None
+    timing_statistics: dict[str, Any] = Field(default_factory=dict)
 
 
 class RunBundle(BaseModel):
-    """Portable, self-contained run bundle (.loupe.json)."""
+    """Portable, self-contained run bundle (.loupe.json / bundle.json).
+
+    Schema Version 1.0 represents a self-contained offline snapshot of a complete
+    execution run, carrying everything needed to fully re-render the run offline
+    (in timeline, state inspector, and graph views) with zero database queries.
+
+    Payload Content Assumptions:
+        The bundle format assumes text-only content for all telemetry payloads
+        (prompts, completions, tool arguments, outputs, rationales, checkpoints).
+        Binary attachments (images, raw audio/video files) are explicitly out of
+        scope for schema version 1.0.
+    """
 
     model_config = ConfigDict(extra="allow")
 
+    export_schema_version: str = "1.0"
     format_version: str = "1.0"
     run_id: str
     exported_at: str
+    bundle_size_bytes: int = 0
+    run_metadata: RunMetadata = Field(default_factory=RunMetadata)
     spans: list[SpanRecordExport] = Field(default_factory=list)
     checkpoints: list[CheckpointRecordExport] = Field(default_factory=list)
     rationales: list[DecisionRationaleRecordExport] = Field(default_factory=list)
     anomalies: list[AnomalyFlagRecordExport] = Field(default_factory=list)
-    run_metadata: RunMetadata = Field(default_factory=RunMetadata)
+    mcp_calls: list[McpToolCallExport] = Field(default_factory=list)
 
-    def to_json(self, deterministic: bool = True, indent: int | None = 2) -> str:
-        """Serialize the RunBundle to a JSON string.
-
-        When deterministic is True, dictionary keys are sorted recursively and
-        spans/checkpoints are ordered deterministically to guarantee byte-identical
-        reproducibility across runs.
-        """
+    def to_dict(self, deterministic: bool = True) -> dict[str, Any]:
+        """Convert RunBundle to a dictionary, optionally deterministically ordered."""
         data = self.model_dump(mode="json")
         if deterministic:
             if "spans" in data and isinstance(data["spans"], list):
                 data["spans"] = sorted(
                     data["spans"],
-                    key=lambda s: (s.get("start_time", 0), s.get("span_id", "")),
+                    key=lambda s: (s.get("start_time", 0) or 0, s.get("span_id", "") or ""),
                 )
             if "checkpoints" in data and isinstance(data["checkpoints"], list):
                 data["checkpoints"] = sorted(
                     data["checkpoints"],
                     key=lambda c: (
-                        c.get("superstep_index", 0),
-                        c.get("created_at", 0),
-                        c.get("checkpoint_id", ""),
+                        c.get("superstep_index", 0) or 0,
+                        c.get("created_at", 0) or 0,
+                        c.get("checkpoint_id", "") or "",
                     ),
                 )
             if "rationales" in data and isinstance(data["rationales"], list):
                 data["rationales"] = sorted(
                     data["rationales"],
                     key=lambda r: (
-                        r.get("created_at", 0),
-                        r.get("span_id", ""),
+                        r.get("created_at", 0) or 0,
+                        r.get("span_id", "") or "",
                     ),
                 )
             if "anomalies" in data and isinstance(data["anomalies"], list):
                 data["anomalies"] = sorted(
                     data["anomalies"],
                     key=lambda a: (
-                        a.get("created_at", 0),
-                        a.get("id", ""),
+                        a.get("created_at", 0) or 0,
+                        a.get("id", "") or "",
                     ),
                 )
+            if "mcp_calls" in data and isinstance(data["mcp_calls"], list):
+                data["mcp_calls"] = sorted(
+                    data["mcp_calls"],
+                    key=lambda m: (
+                        m.get("start_time", 0) or 0,
+                        m.get("span_id", "") or "",
+                    ),
+                )
+        return data
+
+    def to_json(self, deterministic: bool = True, indent: int | None = 2) -> str:
+        """Serialize the RunBundle to a JSON string.
+
+        When deterministic is True, dictionary keys are sorted recursively and
+        list items are ordered deterministically to guarantee byte-identical
+        reproducibility across runs.
+        """
+        data = self.to_dict(deterministic=deterministic)
+        if deterministic:
             return json.dumps(data, indent=indent, sort_keys=True, ensure_ascii=False) + "\n"
-        return json.dumps(data, indent=indent, ensure_ascii=False)
         return json.dumps(data, indent=indent, ensure_ascii=False)
 
     def to_file(
