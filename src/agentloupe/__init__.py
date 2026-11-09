@@ -59,9 +59,11 @@ from agentloupe.ci import (
     compare_to_baseline,
     compute_args_hash,
     extract_baseline,
+    format_pr_comment,
     get_default_baseline_path,
     load_baseline,
     load_ci_config,
+    post_or_update_comment,
     save_baseline,
 )
 from agentloupe.cli import app as cli_app
@@ -473,4 +475,7 @@ __all__ = [
     # CI Pytest Plugin symbols (Phase v0.7.4)
     "AgentLoupeBaseline",
     "agentloupe_baseline",
+    # CI GitHub Action symbols (Phase v0.7.5)
+    "format_pr_comment",
+    "post_or_update_comment",
 ]

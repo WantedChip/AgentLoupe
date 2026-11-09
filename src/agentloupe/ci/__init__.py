@@ -38,6 +38,10 @@ from agentloupe.ci.pytest_plugin import (
     AgentLoupeBaseline,
     agentloupe_baseline,
 )
+from agentloupe.ci.github import (
+    format_pr_comment,
+    post_or_update_comment,
+)
 
 __all__ = [
     "BASELINE_SCHEMA_VERSION",
@@ -64,8 +68,10 @@ __all__ = [
     "compare_to_baseline",
     "compute_args_hash",
     "extract_baseline",
+    "format_pr_comment",
     "get_default_baseline_path",
     "load_baseline",
     "load_ci_config",
+    "post_or_update_comment",
     "save_baseline",
 ]

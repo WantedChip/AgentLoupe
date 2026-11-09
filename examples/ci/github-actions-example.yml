@@ -1,0 +1,82 @@
+# AgentLoupe Behavioral Regression CI Workflow Example
+#
+# Copy this workflow to .github/workflows/agentloupe-ci.yml in your repository.
+#
+# Requirements:
+# - Ensure GITHUB_TOKEN has write permissions for pull-requests:
+#   Settings -> Actions -> General -> Workflow permissions -> "Read and write permissions"
+#   or explicit permissions block in the workflow below.
+
+name: AgentLoupe Regression CI
+
+on:
+  pull_request:
+    branches: [ main, master ]
+  workflow_dispatch:
+
+# Permissions required to post and update sticky comments on the PR
+permissions:
+  contents: read
+  pull-requests: write
+
+jobs:
+  agentloupe-regression-check:
+    name: Agent Behavioral Diff & Regression Check
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v3
+        with:
+          enable-cache: true
+
+      - name: Install project and AgentLoupe
+        run: |
+          uv pip install --system -e ".[dev]"
+
+      # Step A: Run your agent test suite or pipeline execution
+      # This step can run your agent pipeline and output the candidate run ID,
+      # or execute tests that save candidate runs into SQLite.
+      - name: Run agent candidate execution
+        id: run-agent
+        run: |
+          # Example 1: Run via agentloupe ci run
+          # agentloupe ci run my_agent.pipeline:main --compare-to tests/baselines/agentloupe/customer_support.baseline.json
+          #
+          # Example 2: Run test suite that populates traces.db
+          uv run pytest examples/ci/test_pipeline_behavior.py -q
+          #
+          # In this example, we pass candidate run ID or candidate baseline path:
+          echo "candidate_target=tests/baselines/agentloupe/customer_support.baseline.json" >> "$GITHUB_OUTPUT"
+
+      # Step B: AgentLoupe Composite Action
+      # - Compares candidate against golden baseline
+      # - Exports single-file offline HTML trace viewer
+      # - Uploads trace artifact to workflow run
+      # - Posts or updates sticky PR comment with metrics and diff breakdown
+      # - Fails the workflow if a behavioral regression is detected
+      - name: AgentLoupe CI
+        uses: ./.github/actions/agentloupe-ci
+        with:
+          # Path to golden baseline checked into git
+          baseline-path: tests/baselines/agentloupe/customer_support.baseline.json
+          # Candidate run ID (from SQLite) or candidate baseline file
+          candidate: ${{ steps.run-agent.outputs.candidate_target }}
+          # GitHub token for sticky PR comment
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          # Fail CI if behavioral structure or tool calls diverge
+          fail-on-regression: true
+          # Whether to treat decision rationale drift below threshold as a failure
+          fail-on-rationale: false
+          # Decision rationale similarity threshold (0.0 to 1.0)
+          rationale-threshold: 0.8
+          # Export and upload standalone HTML trace viewer artifact
+          export-html: true

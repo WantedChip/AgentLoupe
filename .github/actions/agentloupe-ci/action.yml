@@ -1,0 +1,155 @@
+name: 'AgentLoupe CI'
+description: 'Runs AgentLoupe behavioral CI comparison, posts sticky PR diff comment, and uploads trace artifact.'
+author: 'AgentLoupe'
+
+inputs:
+  baseline-path:
+    description: 'Path to the golden baseline JSON file'
+    required: true
+  candidate:
+    description: 'Candidate execution run ID (from database) or candidate baseline JSON path'
+    required: true
+  github-token:
+    description: 'GitHub token for querying and posting pull request comments'
+    required: false
+    default: ${{ github.token }}
+  fail-on-regression:
+    description: 'Whether to fail the action step if behavioral regression is detected'
+    required: false
+    default: 'true'
+  fail-on-rationale:
+    description: 'Whether to treat decision rationale drift below threshold as a failure'
+    required: false
+    default: 'false'
+  rationale-threshold:
+    description: 'Minimum rationale similarity threshold (0.0 to 1.0)'
+    required: false
+    default: '0.8'
+  export-html:
+    description: 'Whether to generate and upload standalone HTML trace export artifact'
+    required: false
+    default: 'true'
+  db-path:
+    description: 'Path to SQLite database containing candidate run (if candidate is a run ID)'
+    required: false
+    default: ''
+
+runs:
+  using: 'composite'
+  steps:
+    - name: Run AgentLoupe CI comparison
+      shell: bash
+      env:
+        BASELINE_PATH: ${{ inputs.baseline-path }}
+        CANDIDATE: ${{ inputs.candidate }}
+        RATIONALE_THRESHOLD: ${{ inputs.rationale-threshold }}
+        FAIL_ON_RATIONALE: ${{ inputs.fail-on-rationale }}
+        DB_PATH: ${{ inputs.db-path }}
+      run: |
+        set +e
+        ARGS=("--format" "json" "--rationale-threshold" "$RATIONALE_THRESHOLD")
+        if [ "$FAIL_ON_RATIONALE" = "true" ]; then
+          ARGS+=("--fail-on-rationale")
+        else
+          ARGS+=("--no-fail-on-rationale")
+        fi
+        if [ -n "$DB_PATH" ]; then
+          ARGS+=("--db-path" "$DB_PATH")
+        fi
+
+        if command -v agentloupe >/dev/null 2>&1; then
+          agentloupe ci compare "$BASELINE_PATH" "$CANDIDATE" "${ARGS[@]}" > agentloupe-diff.json
+          EXIT_CODE=$?
+        else
+          python -m agentloupe.cli ci compare "$BASELINE_PATH" "$CANDIDATE" "${ARGS[@]}" > agentloupe-diff.json
+          EXIT_CODE=$?
+        fi
+        set -e
+
+        if [ $EXIT_CODE -eq 2 ]; then
+          echo "::error::agentloupe ci compare failed with an unexpected error (exit code 2)"
+          cat agentloupe-diff.json
+          exit 2
+        fi
+        echo "AgentLoupe comparison completed with exit code $EXIT_CODE"
+
+    - name: Generate standalone HTML export
+      shell: bash
+      env:
+        CANDIDATE: ${{ inputs.candidate }}
+        EXPORT_HTML: ${{ inputs.export-html }}
+        DB_PATH: ${{ inputs.db-path }}
+      run: |
+        python -c '
+        import os, sys
+        from pathlib import Path
+        candidate = os.environ.get("CANDIDATE", "")
+        export_html = os.environ.get("EXPORT_HTML", "true").lower() == "true"
+        db_path = os.environ.get("DB_PATH", "").strip() or None
+
+        if export_html and candidate and not Path(candidate).is_file() and not candidate.endswith(".json"):
+            try:
+                from agentloupe.export.render import export_run_to_html
+                out_path = f"agentloupe-trace-{candidate}.html"
+                export_run_to_html(candidate, output_path=out_path, db_path=db_path)
+                print(f"Successfully generated standalone HTML trace: {out_path}")
+            except Exception as e:
+                print(f"Warning: Could not export trace to HTML: {e}", file=sys.stderr)
+        '
+
+    - name: Upload HTML export bundle
+      if: inputs.export-html == 'true'
+      uses: actions/upload-artifact@v4
+      with:
+        name: agentloupe-trace-${{ inputs.candidate }}
+        path: agentloupe-trace-*.html
+        if-no-files-found: ignore
+
+    - name: Post or update PR comment
+      shell: bash
+      env:
+        GITHUB_TOKEN: ${{ inputs.github-token }}
+        GITHUB_REPOSITORY: ${{ github.repository }}
+        GITHUB_SERVER_URL: ${{ github.server_url }}
+        GITHUB_RUN_ID: ${{ github.run_id }}
+        PR_NUMBER: ${{ github.event.pull_request.number }}
+        ISSUE_NUMBER: ${{ github.event.issue.number }}
+        BASELINE_PATH: ${{ inputs.baseline-path }}
+        CANDIDATE: ${{ inputs.candidate }}
+        EXPORT_HTML: ${{ inputs.export-html }}
+      run: |
+        PR_NUM="$PR_NUMBER"
+        if [ -z "$PR_NUM" ] || [ "$PR_NUM" = "null" ]; then
+          PR_NUM="$ISSUE_NUMBER"
+        fi
+
+        RUN_URL="${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}"
+
+        python "${{ github.action_path }}/comment.py" \
+          --diff-file agentloupe-diff.json \
+          --baseline-path "$BASELINE_PATH" \
+          --candidate "$CANDIDATE" \
+          --export-html "$EXPORT_HTML" \
+          --run-url "$RUN_URL" \
+          --pr-number "$PR_NUM"
+
+    - name: Evaluate regression verdict
+      shell: bash
+      env:
+        FAIL_ON_REGRESSION: ${{ inputs.fail-on-regression }}
+      run: |
+        if [ "$FAIL_ON_REGRESSION" = "true" ]; then
+          python -c '
+          import json, sys
+          try:
+              with open("agentloupe-diff.json", "r", encoding="utf-8") as f:
+                  data = json.load(f)
+              if not data.get("passed", False):
+                  print("::error::AgentLoupe CI detected a behavioral regression!", file=sys.stderr)
+                  sys.exit(1)
+              print("AgentLoupe CI passed: No behavioral regression detected.")
+          except Exception as e:
+              print(f"::error::Failed to check regression verdict: {e}", file=sys.stderr)
+              sys.exit(1)
+          '
+        fi
