@@ -34,6 +34,21 @@ from agentloupe.capture.rationale import (
     DecisionRationale,
     extract_decision_rationale,
 )
+from agentloupe.ci import (
+    BASELINE_SCHEMA_VERSION,
+    DEFAULT_BASELINE_DIR,
+    BaselineDoc,
+    EdgeTraversal,
+    NodeVisit,
+    ToolCallSummary,
+    UnsupportedSchemaVersionError,
+    canonicalize_args,
+    compute_args_hash,
+    extract_baseline,
+    get_default_baseline_path,
+    load_baseline,
+    save_baseline,
+)
 from agentloupe.diff.engine import diff_runs
 from agentloupe.diff.schema import (
     AlignedStep,
@@ -409,4 +424,18 @@ __all__ = [
     "index_decision_rationale",
     "index_tool_call",
     "reindex_all",
+    # CI Baseline symbols (Phase v0.7.1)
+    "BASELINE_SCHEMA_VERSION",
+    "DEFAULT_BASELINE_DIR",
+    "BaselineDoc",
+    "EdgeTraversal",
+    "NodeVisit",
+    "ToolCallSummary",
+    "UnsupportedSchemaVersionError",
+    "canonicalize_args",
+    "compute_args_hash",
+    "extract_baseline",
+    "get_default_baseline_path",
+    "load_baseline",
+    "save_baseline",
 ]
