@@ -49,7 +49,9 @@ from agentloupe.ci import (
     ToolCallChange,
     ToolCallSummary,
     UnsupportedSchemaVersionError,
+    baseline_app,
     canonicalize_args,
+    ci_app,
     compare_baselines,
     compare_runs,
     compare_to_baseline,
@@ -57,8 +59,10 @@ from agentloupe.ci import (
     extract_baseline,
     get_default_baseline_path,
     load_baseline,
+    load_ci_config,
     save_baseline,
 )
+from agentloupe.cli import app as cli_app
 from agentloupe.diff.engine import diff_runs
 from agentloupe.diff.schema import (
     AlignedStep,
@@ -459,4 +463,9 @@ __all__ = [
     "compare_baselines",
     "compare_runs",
     "compare_to_baseline",
+    # CI CLI & Config symbols (Phase v0.7.3)
+    "baseline_app",
+    "ci_app",
+    "cli_app",
+    "load_ci_config",
 ]

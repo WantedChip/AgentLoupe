@@ -15,6 +15,13 @@ from agentloupe.ci.baseline import (
     load_baseline,
     save_baseline,
 )
+from agentloupe.ci.cli import (
+    baseline_app,
+    ci_app,
+)
+from agentloupe.ci.config import (
+    load_ci_config,
+)
 from agentloupe.ci.diff_adapter import (
     CIDiffConfig,
     CIDiffResult,
@@ -43,7 +50,9 @@ __all__ = [
     "ToolCallChange",
     "ToolCallSummary",
     "UnsupportedSchemaVersionError",
+    "baseline_app",
     "canonicalize_args",
+    "ci_app",
     "compare_baselines",
     "compare_runs",
     "compare_to_baseline",
@@ -51,5 +60,6 @@ __all__ = [
     "extract_baseline",
     "get_default_baseline_path",
     "load_baseline",
+    "load_ci_config",
     "save_baseline",
 ]

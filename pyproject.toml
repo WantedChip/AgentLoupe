@@ -15,8 +15,12 @@ dependencies = [
     "opentelemetry-proto>=1.20.0",
     "opentelemetry-sdk>=1.20.0",
     "pydantic-ai>=0.1.0",
+    "typer>=0.28.0",
     "uvicorn>=0.28.0",
 ]
+
+[project.scripts]
+agentloupe = "agentloupe.cli:main"
 
 [project.optional-dependencies]
 dev = [
