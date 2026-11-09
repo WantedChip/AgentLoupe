@@ -78,16 +78,17 @@ def test_ws_handshake_and_empty_backlog(test_app: Any):
     """Test WebSocket connection receives hello handshake followed by empty backlog."""
     client = TestClient(test_app)
 
-    with client.websocket_connect("/ws/stream") as websocket:
-        # 1. Handshake hello
-        msg1 = websocket.receive_json()
-        assert msg1["type"] == "hello"
-        assert msg1["version"] == __version__
+    for endpoint in ("/ws/stream", "/ws/traces"):
+        with client.websocket_connect(endpoint) as websocket:
+            # 1. Handshake hello
+            msg1 = websocket.receive_json()
+            assert msg1["type"] == "hello"
+            assert msg1["version"] == __version__
 
-        # 2. Backlog
-        msg2 = websocket.receive_json()
-        assert msg2["type"] == "backlog"
-        assert msg2["data"] == []
+            # 2. Backlog
+            msg2 = websocket.receive_json()
+            assert msg2["type"] == "backlog"
+            assert msg2["data"] == []
 
 
 def test_ws_backlog_delivery_with_spans_and_events(test_app: Any, temp_db_path: Path):

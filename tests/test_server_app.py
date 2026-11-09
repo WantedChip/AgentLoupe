@@ -34,18 +34,19 @@ def client(temp_db: Path) -> TestClient:
 
 
 def test_health_endpoint(client: TestClient, temp_db: Path) -> None:
-    """Verify GET /health returns 200 with ok status and version info."""
-    response = client.get("/health")
-    assert response.status_code == 200
+    """Verify GET /health and /api/health return 200 with ok status and version info."""
+    for path in ("/health", "/api/health"):
+        response = client.get(path)
+        assert response.status_code == 200
 
-    data = response.json()
-    assert data["status"] == "ok"
-    assert data["version"] == __version__
-    assert "pid" in data
-    assert data["pid"] > 0
-    assert "uptime_seconds" in data
-    assert data["uptime_seconds"] >= 0
-    assert data["db_path"] == str(temp_db.resolve())
+        data = response.json()
+        assert data["status"] == "ok"
+        assert data["version"] == __version__
+        assert "pid" in data
+        assert data["pid"] > 0
+        assert "uptime_seconds" in data
+        assert data["uptime_seconds"] >= 0
+        assert data["db_path"] == str(temp_db.resolve())
 
 
 def test_post_traces_otlp_json(client: TestClient, temp_db: Path) -> None:

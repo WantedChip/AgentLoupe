@@ -1,5 +1,6 @@
 const fs = require('fs');
 const path = require('path');
+const moduleList = require('module').builtinModules || [];
 const esbuild = require('esbuild');
 
 const args = process.argv.slice(2);
@@ -7,11 +8,12 @@ const isWatch = args.includes('--watch');
 const isProduction = args.includes('--production');
 
 const rootDir = __dirname;
+const builtinModules = new Set(moduleList);
 
 /**
  * Resolver plugin using Node filesystem APIs.
  * Ensures robust resolution across Windows NTFS junctions/symlinks
- * and handles external 'vscode' module gracefully.
+ * and handles external 'vscode' and node built-in modules gracefully.
  */
 function createNodeFsPlugin(baseDir) {
   return {
@@ -26,24 +28,40 @@ function createNodeFsPlugin(baseDir) {
           return { path: 'vscode', external: true };
         }
 
-        let resolvedPath;
-        if (path.isAbsolute(args.path)) {
-          resolvedPath = args.path;
-        } else if (args.importer) {
-          resolvedPath = path.resolve(path.dirname(args.importer), args.path);
-        } else {
-          resolvedPath = path.resolve(baseDir, args.path);
+        // Built-in node modules (e.g. 'http', 'https', 'events', 'path', 'fs')
+        const bareName = args.path.startsWith('node:') ? args.path.slice(5) : args.path;
+        if (builtinModules.has(bareName)) {
+          return { path: args.path, external: true };
         }
 
-        const extensions = ['', '.ts', '.tsx', '.js', '.jsx', '.json'];
-        for (const ext of extensions) {
-          const candidate = resolvedPath + ext;
-          if (fs.existsSync(candidate) && fs.statSync(candidate).isFile()) {
-            return { path: candidate, namespace: 'node-fs' };
+        // Relative or absolute paths
+        if (args.path.startsWith('.') || path.isAbsolute(args.path)) {
+          let resolvedPath = path.isAbsolute(args.path)
+            ? args.path
+            : path.resolve(args.importer ? path.dirname(args.importer) : baseDir, args.path);
+
+          const extensions = ['', '.ts', '.tsx', '.js', '.jsx', '.json'];
+          for (const ext of extensions) {
+            const candidate = resolvedPath + ext;
+            if (fs.existsSync(candidate) && fs.statSync(candidate).isFile()) {
+              return { path: candidate, namespace: 'node-fs' };
+            }
+            const indexCandidate = path.join(resolvedPath, 'index' + ext);
+            if (fs.existsSync(indexCandidate) && fs.statSync(indexCandidate).isFile()) {
+              return { path: indexCandidate, namespace: 'node-fs' };
+            }
           }
-          const indexCandidate = path.join(resolvedPath, 'index' + ext);
-          if (fs.existsSync(indexCandidate) && fs.statSync(indexCandidate).isFile()) {
-            return { path: indexCandidate, namespace: 'node-fs' };
+        } else {
+          // Bare package import (e.g. 'ws')
+          try {
+            const searchPaths = args.importer
+              ? [path.dirname(args.importer), baseDir]
+              : [baseDir];
+            const resolved = require.resolve(args.path, { paths: searchPaths });
+            return { path: resolved, namespace: 'node-fs' };
+          } catch (e) {
+            // Optional dependency (e.g. 'bufferutil', 'utf-8-validate') - mark external so it doesn't fail build
+            return { path: args.path, external: true };
           }
         }
 

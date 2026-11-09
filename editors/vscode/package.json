@@ -2,7 +2,7 @@
   "name": "agentloupe",
   "displayName": "AgentLoupe",
   "description": "Zero-infra, OpenTelemetry-native local debugger and execution visualizer for multi-agent LLM pipelines.",
-  "version": "0.8.1",
+  "version": "0.8.2",
   "publisher": "agentloupe",
   "engines": {
     "vscode": "^1.85.0"
@@ -29,7 +29,10 @@
     "url": "https://github.com/agentloupe/agentloupe"
   },
   "activationEvents": [
-    "onCommand:agentloupe.helloWorld"
+    "onStartupFinished",
+    "onCommand:agentloupe.helloWorld",
+    "onCommand:agentloupe.showOutputChannel",
+    "onCommand:agentloupe.reconnect"
   ],
   "contributes": {
     "commands": [
@@ -37,8 +40,48 @@
         "command": "agentloupe.helloWorld",
         "title": "AgentLoupe: Hello World",
         "category": "AgentLoupe"
+      },
+      {
+        "command": "agentloupe.showOutputChannel",
+        "title": "AgentLoupe: Show Output Channel",
+        "category": "AgentLoupe"
+      },
+      {
+        "command": "agentloupe.reconnect",
+        "title": "AgentLoupe: Reconnect Server",
+        "category": "AgentLoupe"
       }
-    ]
+    ],
+    "configuration": {
+      "title": "AgentLoupe",
+      "properties": {
+        "agentloupe.serverHost": {
+          "type": "string",
+          "default": "127.0.0.1",
+          "description": "Host address of the local AgentLoupe server."
+        },
+        "agentloupe.serverPort": {
+          "type": "number",
+          "default": 8000,
+          "description": "Port number of the local AgentLoupe server."
+        },
+        "agentloupe.autoSpawnServer": {
+          "type": "boolean",
+          "default": true,
+          "description": "Automatically spawn the local AgentLoupe daemon via `uv run agentloupe server` if not already running."
+        },
+        "agentloupe.spawnCommand": {
+          "type": "string",
+          "default": "uv run agentloupe server",
+          "description": "Command used to launch the local AgentLoupe server daemon."
+        },
+        "agentloupe.wsPath": {
+          "type": "string",
+          "default": "/ws/stream",
+          "description": "WebSocket path for real-time trace streaming (/ws/stream or /ws/traces)."
+        }
+      }
+    }
   },
   "scripts": {
     "vscode:prepublish": "node esbuild.js --production",
@@ -47,13 +90,19 @@
     "package": "node esbuild.js --production",
     "build": "tsc --noEmit && node esbuild.js",
     "typecheck": "tsc --noEmit",
+    "test": "tsx --test test/**/*.test.ts",
     "package-vsix": "vsce package --no-dependencies"
   },
   "devDependencies": {
     "@types/node": "^20.17.19",
     "@types/vscode": "^1.85.0",
+    "@types/ws": "^8.18.2",
     "@vscode/vsce": "^3.2.1",
     "esbuild": "^0.24.2",
+    "tsx": "^4.23.15",
     "typescript": "^5.7.3"
+  },
+  "dependencies": {
+    "ws": "^8.22.2"
   }
 }

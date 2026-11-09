@@ -564,6 +564,7 @@ def create_app(
     app.state.server_state = state
 
     @app.get("/health")
+    @app.get("/api/health")
     async def health() -> dict[str, Any]:
         """Health check endpoint returning 200 with version and server status."""
         return {
@@ -597,6 +598,7 @@ def create_app(
         return {"status": "shutting_down"}
 
     @app.websocket("/ws/stream")
+    @app.websocket("/ws/traces")
     async def websocket_stream(websocket: WebSocket) -> None:
         """WebSocket live stream endpoint for AgentLoupe spans."""
         await state.connection_manager.connect(websocket)
