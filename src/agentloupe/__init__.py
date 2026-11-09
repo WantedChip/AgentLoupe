@@ -39,6 +39,7 @@ from agentloupe.ci import (
     CIDiffConfig,
     CIDiffResult,
     DEFAULT_BASELINE_DIR,
+    AgentLoupeBaseline,
     BaselineDoc,
     EdgeTraversal,
     NodeVisit,
@@ -49,6 +50,7 @@ from agentloupe.ci import (
     ToolCallChange,
     ToolCallSummary,
     UnsupportedSchemaVersionError,
+    agentloupe_baseline,
     baseline_app,
     canonicalize_args,
     ci_app,
@@ -468,4 +470,7 @@ __all__ = [
     "ci_app",
     "cli_app",
     "load_ci_config",
+    # CI Pytest Plugin symbols (Phase v0.7.4)
+    "AgentLoupeBaseline",
+    "agentloupe_baseline",
 ]

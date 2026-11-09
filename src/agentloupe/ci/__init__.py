@@ -34,12 +34,18 @@ from agentloupe.ci.diff_adapter import (
     compare_runs,
     compare_to_baseline,
 )
+from agentloupe.ci.pytest_plugin import (
+    AgentLoupeBaseline,
+    agentloupe_baseline,
+)
 
 __all__ = [
     "BASELINE_SCHEMA_VERSION",
     "CIDiffConfig",
     "CIDiffResult",
     "DEFAULT_BASELINE_DIR",
+    "AgentLoupeBaseline",
+    "agentloupe_baseline",
     "BaselineDoc",
     "EdgeTraversal",
     "NodeVisit",

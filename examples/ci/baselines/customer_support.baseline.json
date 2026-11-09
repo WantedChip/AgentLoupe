@@ -1,0 +1,50 @@
+{
+  "created_at": "2026-11-09T13:30:00Z",
+  "edges": [
+    {
+      "details": {},
+      "rationale": "Ticket contains billing inquiry; querying knowledge base articles.",
+      "source": "classify_ticket",
+      "target": "search_kb"
+    },
+    {
+      "details": {},
+      "rationale": "Found 2 matching KB articles; generating customer response.",
+      "source": "search_kb",
+      "target": "draft_response"
+    }
+  ],
+  "framework": "langgraph",
+  "metadata": {
+    "ticket": "How do I update my payment method?",
+    "variant": "standard"
+  },
+  "nodes": [
+    {
+      "details": {},
+      "name": "classify_ticket",
+      "step_index": 0,
+      "subgraph": null
+    },
+    {
+      "details": {},
+      "name": "search_kb",
+      "step_index": 1,
+      "subgraph": null
+    },
+    {
+      "details": {},
+      "name": "draft_response",
+      "step_index": 2,
+      "subgraph": null
+    }
+  ],
+  "schema_version": "1.0",
+  "tool_calls": [
+    {
+      "args": null,
+      "args_hash": "22c31f6c296b124ff675e581c8fa712014fc2287ef925dbc634a75b709821bad",
+      "name": "knowledge_base_search"
+    }
+  ]
+}

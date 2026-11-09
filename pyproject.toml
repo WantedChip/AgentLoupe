@@ -22,6 +22,9 @@ dependencies = [
 [project.scripts]
 agentloupe = "agentloupe.cli:main"
 
+[project.entry-points.pytest11]
+agentloupe = "agentloupe.ci.pytest_plugin"
+
 [project.optional-dependencies]
 dev = [
     "pytest>=8.0.0",
@@ -42,3 +45,6 @@ packages = ["src/agentloupe"]
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 pythonpath = ["src"]
+markers = [
+    "agentloupe_baseline: marks tests comparing agent execution against an AgentLoupe baseline",
+]
