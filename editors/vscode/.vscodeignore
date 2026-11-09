@@ -1,0 +1,16 @@
+.vscode/**
+.vscode-test/**
+src/**
+node_modules/**
+tsconfig.json
+esbuild.js
+*.tsbuildinfo
+.editorconfig
+.eslintrc*
+.prettier*
+**/*.map
+*.vsix
+pnpm-lock.yaml
+package-lock.json
+*.log
+

@@ -1,0 +1,59 @@
+{
+  "name": "agentloupe",
+  "displayName": "AgentLoupe",
+  "description": "Zero-infra, OpenTelemetry-native local debugger and execution visualizer for multi-agent LLM pipelines.",
+  "version": "0.8.1",
+  "publisher": "agentloupe",
+  "engines": {
+    "vscode": "^1.85.0"
+  },
+  "categories": [
+    "Debuggers",
+    "Development Tools",
+    "Machine Learning"
+  ],
+  "keywords": [
+    "agentloupe",
+    "opentelemetry",
+    "langgraph",
+    "pydanticai",
+    "debugger",
+    "multi-agent",
+    "llm",
+    "traces"
+  ],
+  "main": "./dist/extension.js",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/agentloupe/agentloupe"
+  },
+  "activationEvents": [
+    "onCommand:agentloupe.helloWorld"
+  ],
+  "contributes": {
+    "commands": [
+      {
+        "command": "agentloupe.helloWorld",
+        "title": "AgentLoupe: Hello World",
+        "category": "AgentLoupe"
+      }
+    ]
+  },
+  "scripts": {
+    "vscode:prepublish": "node esbuild.js --production",
+    "compile": "node esbuild.js",
+    "watch": "node esbuild.js --watch",
+    "package": "node esbuild.js --production",
+    "build": "tsc --noEmit && node esbuild.js",
+    "typecheck": "tsc --noEmit",
+    "package-vsix": "vsce package --no-dependencies"
+  },
+  "devDependencies": {
+    "@types/node": "^20.17.19",
+    "@types/vscode": "^1.85.0",
+    "@vscode/vsce": "^3.2.1",
+    "esbuild": "^0.24.2",
+    "typescript": "^5.7.3"
+  }
+}

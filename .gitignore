@@ -33,3 +33,8 @@ landing-page/.env.*
 # Package Manager Logs
 landing-page/*-debug.log*
 landing-page/pnpm-debug.log*
+
+# VS Code Extension
+editors/vscode/node_modules/
+editors/vscode/dist/
+editors/vscode/*.vsix
