@@ -5,6 +5,50 @@ All notable changes to AgentLoupe will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.9.0] - 2026-11-10
+
+### Added
+- **OpenTelemetry Collector Exporter Component (`agentloupeexporter`) (v0.9.1):**
+  - Custom Collector trace exporter teeing live pipeline spans into local AgentLoupe (`http://localhost:8000/v1/traces`) without modifying application code or production instrumentation.
+  - Implemented the "Good Citizen Guarantee": non-blocking drop-and-log failure policy (`drop_on_failure: true`), bounded in-memory queue (`queue_size: 1000`, clamped to `50000`), request timeout guard (`timeout: 5s`), and payload limit reader discarding responses cleanly without memory leaks. Returns `nil` so upstream production pipelines never stall or backpressure.
+  - Dual serialization format support: OTLP JSON (`application/json`) and Protobuf (`application/x-protobuf`).
+  - Custom Collector distribution builder manifest (`collector/builder-config.yaml`) and runnable pipeline configuration (`collector/example-collector-config.yaml`).
+- **OpenTelemetry Collector Receiver Component (`agentloupereceiver`) (v0.9.2):**
+  - Puller/scraper receiver querying AgentLoupe's keyset cursor pagination endpoint (`GET /api/spans?since_cursor=X&limit=N`).
+  - Deterministic keyset cursor pagination on `(start_time ASC, span_id ASC)` with tie-breaking on unique `span_id` and bulk event attachment from `span_events`.
+  - Durable checkpointing: persists cursor to disk (`cursor_file`) for clean restart resumption with zero duplicate or skipped spans.
+  - Seamless data translation to standard `ptrace.Traces` forwarding to central backends (Grafana Tempo, Jaeger, Datadog).
+  - Tolerance for server downtime, restarts, and HTTP 5xx errors.
+- **Grafana Starter Dashboard Template (`agentloupe-dashboard.json`) (v0.9.3):**
+  - Portable Grafana 10+ dashboard template (`integrations/grafana/agentloupe-dashboard.json`, schemaVersion 38) with zero runtime coupling to AgentLoupe code.
+  - Dynamic datasource templating (`$datasource` type `datasource` query `tempo`) with zero hardcoded UIDs, supporting multi-cluster environments and automated provisioning.
+  - Multi-dimensional filter variables: `$service_name`, `$run_id`, and `$agent_name`.
+  - 6 structured panel rows: Stat Summary Row, Node & Agent Execution Latency (TraceQL), Decision Rationale Explorer (surfacing conditional edge routing reasons, selected edges, confidence, and one-click Tempo trace deep links), Error & Anomaly Tracking, MCP Tool Call Latency Breakdown, and Token & Cost Utilization.
+- **Pluggable LLM-as-Judge Scoring Hook (`agentloupe.judge`) (v0.9.4):**
+  - Core evaluation protocol: `JudgeEvaluator` with `evaluate(context: JudgeContext) -> JudgeResult`.
+  - Reference evaluators: `OpenAIJudge` (supporting OpenAI, Ollama, vLLM, LM Studio) and `AnthropicJudge`.
+  - In-memory registry (`JudgeRegistry`) supporting custom evaluators and rubrics with zero core code changes.
+  - Immutable linked child spans: evaluation results persisted as `gen_ai.evaluation` child spans (`parent_span_id=target_span_id`) adhering to standard semantic conventions (`gen_ai.evaluation.score`, `label`, `rationale`, `rubric`, `model`, `agentloupe.judge.name`).
+  - Strict "Off by default" posture: zero network calls on startup, on-demand evaluation only via UI or API.
+  - UI affordances: "Judge" button in State Inspector header, status bar badge, evaluation details card, and timeline waterfall score tags.
+- **Hardening Pass & Resource Protection (v0.9.5):**
+  - Exporter hardening: bounded memory queue (`MaxQueueSize = 50000`), non-blocking drops, `io.LimitReader(64KB)`.
+  - Receiver hardening: batch clamp (`MaxBatchSize = 1000`), 32MB payload limit reader, resilient recovery from corrupted/binary cursor files, negative timestamp sanitization.
+  - Judge hook hardening: context window protection (`truncate_text` capping inputs to 8,000 characters), resilient JSON response parsing with fallback to `score=0.0, label="ERROR"`, and error absorption for provider timeouts/rate limits/HTTP 5xx persisting failed child spans without crashing FastAPI.
+  - Documented complete failure surfaces and resource budgets in `docs/hardening-checklist.md`.
+- **Security Review & Vulnerability Auditing (v0.9.6):**
+  - Formal Security Policy (`SECURITY.md`): vulnerability disclosure via GitHub Private Vulnerability Reporting (PVR) and `security@agentloupe.dev` (48-hour response SLA).
+  - Network egress and privacy guarantees: zero usage tracking, zero phone-home, 100% air-gapped / offline support.
+  - Secrets scrubbing defense-in-depth: `sanitize_secret_text` scrubbing API keys (`sk-...`) and bearer tokens from metadata, child span attributes, SQLite storage, logs, and error messages.
+  - URL scheme and host validation for Collector configs to prevent SSRF vectors.
+  - Documented attack surface and threat mitigations in `docs/threat-model.md`.
+  - Automated CI security workflow (`.github/workflows/security-scan.yml`) with `pip-audit`, `govulncheck`, and Gitleaks.
+- **Documentation Pass & Demo Script (v0.9.7):**
+  - Authored Ecosystem & Enterprise Integrations Hub (`docs/ecosystem/README.md`).
+  - Published dedicated copy-paste guides: `otel-collector-exporter.md`, `otel-collector-receiver.md`, `grafana-tempo.md`, and `llm-judge.md`.
+  - Authored professional end-to-end demo script (`docs/demo-script.md`).
+  - Updated top-level `README.md` with Ecosystem section and architecture diagrams.
+
 ## [0.1.5] - 2026-11-01
 
 ### Added
