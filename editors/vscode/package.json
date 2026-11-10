@@ -1,33 +1,60 @@
 {
   "name": "agentloupe",
   "displayName": "AgentLoupe",
-  "description": "Zero-infra, OpenTelemetry-native local debugger and execution visualizer for multi-agent LLM pipelines.",
-  "version": "0.8.2",
+  "description": "Zero-infra, OpenTelemetry-native local debugger and execution visualizer for multi-agent LLM pipelines. In-editor complement to LangGraph Studio and Langfuse.",
+  "version": "0.8.0",
   "publisher": "agentloupe",
+  "icon": "icon.png",
+  "galleryBanner": {
+    "color": "#12141a",
+    "theme": "dark"
+  },
   "engines": {
     "vscode": "^1.85.0"
   },
   "categories": [
+    "Programming Languages",
     "Debuggers",
-    "Development Tools",
-    "Machine Learning"
+    "Other"
   ],
   "keywords": [
-    "agentloupe",
-    "opentelemetry",
+    "agent",
+    "ai",
+    "llm",
     "langgraph",
     "pydanticai",
-    "debugger",
-    "multi-agent",
-    "llm",
-    "traces"
+    "opentelemetry",
+    "tracing",
+    "observability",
+    "devtools"
   ],
-  "main": "./dist/extension.js",
-  "license": "MIT",
+  "homepage": "https://github.com/agentloupe/agentloupe#readme",
+  "bugs": {
+    "url": "https://github.com/agentloupe/agentloupe/issues"
+  },
   "repository": {
     "type": "git",
     "url": "https://github.com/agentloupe/agentloupe"
   },
+  "badges": [
+    {
+      "url": "https://img.shields.io/github/actions/workflow/status/agentloupe/agentloupe/publish-vscode-extension.yml?branch=main&label=publish",
+      "href": "https://github.com/agentloupe/agentloupe/actions/workflows/publish-vscode-extension.yml",
+      "description": "Publish Workflow"
+    },
+    {
+      "url": "https://img.shields.io/badge/License-MIT-emerald.svg",
+      "href": "https://github.com/agentloupe/agentloupe/blob/main/LICENSE",
+      "description": "MIT License"
+    },
+    {
+      "url": "https://img.shields.io/badge/OpenTelemetry-Native-cyan.svg",
+      "href": "https://opentelemetry.io",
+      "description": "OpenTelemetry Native"
+    }
+  ],
+  "main": "./dist/extension.js",
+  "license": "MIT",
   "activationEvents": [
     "onStartupFinished",
     "onView:agentloupe.graphView",
@@ -142,6 +169,7 @@
     "@types/ws": "^8.18.2",
     "@vscode/vsce": "^3.2.1",
     "esbuild": "^0.24.2",
+    "ovsx": "1.4.0",
     "tsx": "^4.23.15",
     "typescript": "^5.7.3"
   },

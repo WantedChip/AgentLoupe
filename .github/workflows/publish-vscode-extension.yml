@@ -1,0 +1,126 @@
+name: Publish VS Code Extension
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: 'Simulate publication in dry-run mode without uploading to registries'
+        type: boolean
+        required: false
+        default: false
+
+concurrency:
+  group: publish-vscode-extension-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  publish:
+    name: Package & Publish Extension
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          run_install: false
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: 'pnpm'
+          cache-dependency-path: editors/vscode/pnpm-lock.yaml
+
+      - name: Install extension dependencies
+        run: pnpm --dir editors/vscode install --frozen-lockfile
+
+      - name: Run strict TypeScript typecheck
+        run: pnpm --dir editors/vscode run typecheck
+
+      - name: Run extension unit test suite
+        run: pnpm --dir editors/vscode test
+
+      - name: Compile production bundle
+        run: pnpm --dir editors/vscode run package
+
+      - name: Package extension .vsix
+        run: pnpm --dir editors/vscode exec vsce package --no-dependencies
+
+      - name: Locate packaged .vsix
+        id: find_vsix
+        shell: bash
+        run: |
+          VSIX_PATH=$(ls editors/vscode/*.vsix | head -n 1)
+          if [ -z "$VSIX_PATH" ]; then
+            echo "::error::No .vsix package found in editors/vscode/"
+            exit 1
+          fi
+          echo "vsix_path=$VSIX_PATH" >> "$GITHUB_OUTPUT"
+          echo "Found packaged VSIX: $VSIX_PATH"
+
+      - name: Upload .vsix artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: agentloupe-vsix
+          path: ${{ steps.find_vsix.outputs.vsix_path }}
+          if-no-files-found: error
+          retention-days: 30
+
+      # Dry-Run Simulation Step: Runs on workflow_dispatch with dry_run: true or non-tag triggers
+      - name: Dry-Run Publication (Simulation)
+        if: ${{ github.event.inputs.dry_run == 'true' || github.ref_type != 'tag' }}
+        shell: bash
+        run: |
+          echo "=========================================================="
+          echo "DRY RUN MODE: Validating package and simulating deployment"
+          echo "Package: ${{ steps.find_vsix.outputs.vsix_path }}"
+          echo "Target 1: Visual Studio Marketplace"
+          echo "  Command: vsce publish -p [REDACTED] --packagePath ${{ steps.find_vsix.outputs.vsix_path }} --no-dependencies"
+          echo "Target 2: Open VSX Registry"
+          echo "  Command: ovsx publish -p [REDACTED] ${{ steps.find_vsix.outputs.vsix_path }} --no-dependencies"
+          echo "=========================================================="
+          echo "Simulated publication completed successfully with zero uploads."
+
+      # Live Publish: Visual Studio Marketplace
+      - name: Publish to Visual Studio Marketplace
+        if: ${{ github.event.inputs.dry_run != 'true' && github.ref_type == 'tag' }}
+        env:
+          VS_MARKETPLACE_TOKEN: ${{ secrets.VS_MARKETPLACE_TOKEN }}
+        shell: bash
+        run: |
+          if [ -z "$VS_MARKETPLACE_TOKEN" ]; then
+            echo "::error::Secret VS_MARKETPLACE_TOKEN is not configured."
+            exit 1
+          fi
+          echo "Publishing ${{ steps.find_vsix.outputs.vsix_path }} to Visual Studio Marketplace..."
+          pnpm --dir editors/vscode exec vsce publish \
+            -p "$VS_MARKETPLACE_TOKEN" \
+            --packagePath "${{ steps.find_vsix.outputs.vsix_path }}" \
+            --no-dependencies
+
+      # Live Publish: Open VSX Registry
+      - name: Publish to Open VSX Registry
+        if: ${{ github.event.inputs.dry_run != 'true' && github.ref_type == 'tag' }}
+        env:
+          OPEN_VSX_TOKEN: ${{ secrets.OPEN_VSX_TOKEN }}
+        shell: bash
+        run: |
+          if [ -z "$OPEN_VSX_TOKEN" ]; then
+            echo "::error::Secret OPEN_VSX_TOKEN is not configured."
+            exit 1
+          fi
+          echo "Publishing ${{ steps.find_vsix.outputs.vsix_path }} to Open VSX Registry..."
+          pnpm --dir editors/vscode exec ovsx publish \
+            -p "$OPEN_VSX_TOKEN" \
+            "${{ steps.find_vsix.outputs.vsix_path }}" \
+            --no-dependencies
