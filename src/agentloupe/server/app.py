@@ -1352,6 +1352,173 @@ def create_app(
         records = get_decision_rationales_for_run(run_id, db_path=state.db_path)
         return [r.to_dict() if hasattr(r, "to_dict") else dict(r) for r in records]
 
+    @app.get("/api/spans")
+    async def list_spans_endpoint(
+        since_cursor: str | None = None,
+        since_time: int | None = None,
+        limit: int = Query(100, ge=1, le=1000),
+    ) -> dict[str, Any]:
+        """Paginated export endpoint for pulling spans out of local storage.
+
+        Supports cursor-based keyset pagination and timestamp filtering.
+        Returns:
+            {
+                "spans": [...],
+                "next_cursor": str | None,
+                "has_more": bool,
+            }
+        """
+        state.record_activity()
+        from agentloupe.storage.db import get_connection, init_db
+
+        init_db(state.db_path)
+        conn = get_connection(state.db_path)
+        try:
+            where_clauses: list[str] = []
+            params: list[Any] = []
+
+            cursor_time: int | None = None
+            cursor_span_id: str = ""
+
+            if since_cursor:
+                cursor_str = since_cursor.strip()
+                parsed = False
+                for sep in ("_", ":"):
+                    if sep in cursor_str:
+                        parts = cursor_str.split(sep, 1)
+                        try:
+                            cursor_time = int(parts[0])
+                            cursor_span_id = parts[1]
+                            parsed = True
+                            break
+                        except ValueError:
+                            pass
+                if not parsed:
+                    try:
+                        decoded = base64.urlsafe_b64decode(cursor_str.encode("ascii")).decode("utf-8")
+                        for sep in ("_", ":"):
+                            if sep in decoded:
+                                parts = decoded.split(sep, 1)
+                                cursor_time = int(parts[0])
+                                cursor_span_id = parts[1]
+                                parsed = True
+                                break
+                    except Exception:
+                        pass
+                if not parsed:
+                    try:
+                        cursor_time = int(cursor_str)
+                        cursor_span_id = ""
+                        parsed = True
+                    except ValueError:
+                        pass
+                if not parsed:
+                    cursor_row = conn.execute(
+                        "SELECT start_time FROM spans WHERE span_id = ? LIMIT 1;",
+                        (cursor_str,),
+                    ).fetchone()
+                    if cursor_row:
+                        cursor_time = int(cursor_row["start_time"])
+                        cursor_span_id = cursor_str
+                        parsed = True
+
+            if cursor_time is not None:
+                if cursor_span_id:
+                    where_clauses.append("(start_time > ? OR (start_time = ? AND span_id > ?))")
+                    params.extend([cursor_time, cursor_time, cursor_span_id])
+                else:
+                    where_clauses.append("start_time > ?")
+                    params.append(cursor_time)
+
+            if since_time is not None:
+                where_clauses.append("start_time >= ?")
+                params.append(int(since_time))
+
+            where_sql = f"WHERE {' AND '.join(where_clauses)}" if where_clauses else ""
+            fetch_limit = limit + 1
+            params.append(fetch_limit)
+
+            cursor = conn.execute(
+                f"""
+                SELECT trace_id, span_id, parent_span_id, name, kind,
+                       start_time, end_time, status, status_message,
+                       resource_json, attributes_json, run_id
+                FROM spans
+                {where_sql}
+                ORDER BY start_time ASC, span_id ASC
+                LIMIT ?;
+                """,
+                params,
+            )
+            rows = cursor.fetchall()
+
+            has_more = len(rows) > limit
+            page_rows = rows[:limit]
+
+            events_by_span: dict[str, list[dict[str, Any]]] = {}
+            if page_rows:
+                span_ids = [r["span_id"] for r in page_rows]
+                placeholders = ",".join("?" for _ in span_ids)
+                ev_cursor = conn.execute(
+                    f"""
+                    SELECT span_id, name, timestamp, attributes_json
+                    FROM span_events
+                    WHERE span_id IN ({placeholders})
+                    ORDER BY timestamp ASC;
+                    """,
+                    span_ids,
+                )
+                for er in ev_cursor.fetchall():
+                    try:
+                        ev_attrs = json.loads(er["attributes_json"]) if er["attributes_json"] else {}
+                    except Exception:
+                        ev_attrs = {}
+                    events_by_span.setdefault(er["span_id"], []).append({
+                        "name": er["name"],
+                        "timestamp": er["timestamp"],
+                        "attributes": ev_attrs,
+                    })
+
+            spans_result = []
+            for r in page_rows:
+                sid = r["span_id"]
+                try:
+                    res = json.loads(r["resource_json"]) if r["resource_json"] else {}
+                except Exception:
+                    res = {}
+                try:
+                    attrs = json.loads(r["attributes_json"]) if r["attributes_json"] else {}
+                except Exception:
+                    attrs = {}
+
+                spans_result.append({
+                    "trace_id": r["trace_id"],
+                    "span_id": sid,
+                    "parent_span_id": r["parent_span_id"],
+                    "name": r["name"],
+                    "kind": r["kind"],
+                    "start_time": r["start_time"],
+                    "end_time": r["end_time"],
+                    "status": r["status"],
+                    "status_message": r["status_message"],
+                    "attributes": attrs,
+                    "resource": res,
+                    "events": events_by_span.get(sid, []),
+                })
+
+            next_cursor = None
+            if spans_result:
+                last_span = spans_result[-1]
+                next_cursor = f"{last_span['start_time']}_{last_span['span_id']}"
+
+            return {
+                "spans": spans_result,
+                "next_cursor": next_cursor,
+                "has_more": has_more,
+            }
+        finally:
+            conn.close()
+
     @app.get("/api/spans/{span_id}/details")
     @app.get("/api/spans/{span_id}")
     async def get_span_details_endpoint(

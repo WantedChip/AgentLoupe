@@ -1,14 +1,29 @@
 # AgentLoupe OpenTelemetry Collector Example Configuration
-# Demonstrates teeing live telemetry from an existing OTLP pipeline into AgentLoupe
-# alongside standard/production exporters (such as debug or external APMs).
+# Demonstrates bidirectional trace integration:
+# 1. Pipeline 'traces/ingest': tees live application telemetry into AgentLoupe alongside debug/production APMs.
+# 2. Pipeline 'traces/scrape': scrapes captured local debugging traces from AgentLoupe out to team backends (e.g. Tempo, Jaeger, debug).
 
 receivers:
+  # Standard OTLP receiver accepting traces from instrumented applications
   otlp:
     protocols:
       grpc:
         endpoint: 0.0.0.0:4317
       http:
         endpoint: 0.0.0.0:4318
+
+  # AgentLoupe receiver: scrapes spans from local AgentLoupe storage out to Collector pipelines
+  agentloupe:
+    # Paginated export endpoint on the local AgentLoupe server
+    endpoint: "http://localhost:8000/api/spans"
+    # Polling frequency
+    poll_interval: 5s
+    # Max spans fetched per HTTP request
+    batch_size: 100
+    # Optional checkpoint file persisting cursor across Collector restarts
+    cursor_file: ".agentloupe/collector.cursor"
+    # HTTP request timeout
+    timeout: 5s
 
 processors:
   batch:
@@ -20,25 +35,27 @@ exporters:
   debug:
     verbosity: detailed
 
-  # AgentLoupe exporter forwarding a tee copy of traces to the local AgentLoupe server
+  # AgentLoupe exporter: forwards a tee copy of traces to the local AgentLoupe server
   agentloupe:
-    # Target URL of AgentLoupe's OTLP/HTTP ingestion endpoint
     endpoint: "http://localhost:8000/v1/traces"
-    # HTTP request timeout
     timeout: 5s
-    # Bounded in-memory queue size
     queue_size: 1000
-    # Good Citizen Guarantee: drop failed batches and log warning instead of backpressuring upstream
     drop_on_failure: true
-    # Serialization wire format: "json" (default) or "protobuf"
     encoding: "json"
 
 service:
   pipelines:
-    traces:
+    # Ingest pipeline: App -> OTLP -> AgentLoupe + Debug
+    traces/ingest:
       receivers: [otlp]
       processors: [batch]
       exporters: [debug, agentloupe]
+
+    # Scrape pipeline: AgentLoupe storage -> Collector -> Upstream backends / Debug
+    traces/scrape:
+      receivers: [agentloupe]
+      processors: [batch]
+      exporters: [debug]
 
   telemetry:
     logs:

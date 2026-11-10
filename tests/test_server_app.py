@@ -439,3 +439,116 @@ def test_rationales_and_span_details_endpoints(client: TestClient, temp_db: Path
     assert res_alias.status_code == 200
     assert res_alias.json()["span_id"] == span_id
 
+
+def test_list_spans_empty(client: TestClient) -> None:
+    """Verify GET /api/spans on empty database returns empty spans list and null next_cursor."""
+    res = client.get("/api/spans")
+    assert res.status_code == 200
+    data = res.json()
+    assert data["spans"] == []
+    assert data["next_cursor"] is None
+    assert data["has_more"] is False
+
+
+def test_list_spans_cursor_pagination_and_ordering(client: TestClient, temp_db: Path) -> None:
+    """Verify GET /api/spans supports keyset cursor pagination, deterministic ordering, and event attachments."""
+    conn = get_connection(temp_db)
+    trace_id = "trace_cursor_test_001"
+
+    # Insert 5 spans: span1 (t=1000), span2 (t=1000, tie-break by span_id), span3 (t=2000), span4 (t=3000), span5 (t=3000)
+    spans_to_insert = [
+        ("span_b", "node_b", 1000, 1050),
+        ("span_a", "node_a", 1000, 1080),
+        ("span_c", "node_c", 2000, 2100),
+        ("span_e", "node_e", 3000, 3100),
+        ("span_d", "node_d", 3000, 3050),
+    ]
+    for sid, name, start_t, end_t in spans_to_insert:
+        conn.execute(
+            """
+            INSERT INTO spans (
+                trace_id, span_id, parent_span_id, name, kind,
+                start_time, end_time, status, status_message,
+                resource_json, attributes_json
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
+            """,
+            (
+                trace_id,
+                sid,
+                None,
+                name,
+                "INTERNAL",
+                start_t,
+                end_t,
+                "OK",
+                "",
+                json.dumps({"service.name": "test-svc"}),
+                json.dumps({"test.id": sid}),
+            ),
+        )
+
+    # Attach an event to span_c
+    conn.execute(
+        """
+        INSERT INTO span_events (span_id, name, timestamp, attributes_json)
+        VALUES (?, ?, ?, ?);
+        """,
+        ("span_c", "chunk_received", 2050, json.dumps({"bytes": 64})),
+    )
+    conn.commit()
+    conn.close()
+
+    # Page 1: limit=2
+    res1 = client.get("/api/spans?limit=2")
+    assert res1.status_code == 200
+    data1 = res1.json()
+    assert len(data1["spans"]) == 2
+    assert data1["has_more"] is True
+    # In deterministic sort (start_time ASC, span_id ASC):
+    # (1000, "span_a") comes before (1000, "span_b")
+    assert data1["spans"][0]["span_id"] == "span_a"
+    assert data1["spans"][1]["span_id"] == "span_b"
+    cursor1 = data1["next_cursor"]
+    assert cursor1 is not None
+
+    # Page 2: since_cursor=cursor1, limit=2
+    res2 = client.get(f"/api/spans?since_cursor={cursor1}&limit=2")
+    assert res2.status_code == 200
+    data2 = res2.json()
+    assert len(data2["spans"]) == 2
+    assert data2["has_more"] is True
+    # (2000, "span_c"), then (3000, "span_d")
+    assert data2["spans"][0]["span_id"] == "span_c"
+    assert data2["spans"][0]["events"] == [
+        {"name": "chunk_received", "timestamp": 2050, "attributes": {"bytes": 64}}
+    ]
+    assert data2["spans"][1]["span_id"] == "span_d"
+    cursor2 = data2["next_cursor"]
+    assert cursor2 is not None
+
+    # Page 3: since_cursor=cursor2, limit=2
+    res3 = client.get(f"/api/spans?since_cursor={cursor2}&limit=2")
+    assert res3.status_code == 200
+    data3 = res3.json()
+    assert len(data3["spans"]) == 1
+    assert data3["has_more"] is False
+    assert data3["spans"][0]["span_id"] == "span_e"
+    cursor3 = data3["next_cursor"]
+    assert cursor3 is not None
+
+    # Page 4: since_cursor=cursor3, limit=2 (no more spans)
+    res4 = client.get(f"/api/spans?since_cursor={cursor3}&limit=2")
+    assert res4.status_code == 200
+    data4 = res4.json()
+    assert len(data4["spans"]) == 0
+    assert data4["has_more"] is False
+    assert data4["next_cursor"] is None
+
+    # Test since_time filtering
+    res_time = client.get("/api/spans?since_time=2000")
+    assert res_time.status_code == 200
+    data_time = res_time.json()
+    assert len(data_time["spans"]) == 3
+    assert [s["span_id"] for s in data_time["spans"]] == ["span_c", "span_d", "span_e"]
+
+

@@ -12,6 +12,10 @@ exporters:
   - gomod: go.opentelemetry.io/collector/exporter/debugexporter v0.165.0
 
 receivers:
+  - gomod: github.com/agentloupe/agentloupe/collector v0.9.1
+    import: github.com/agentloupe/agentloupe/collector/receiver/agentloupereceiver
+    name: agentloupereceiver
+    path: ./
   - gomod: go.opentelemetry.io/collector/receiver/otlpreceiver v0.165.0
 
 processors:
