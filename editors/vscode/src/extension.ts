@@ -6,6 +6,7 @@ import { AgentLoupeClient } from './server/client';
 import { ServerDiscovery } from './server/discovery';
 import { getOutputChannel } from './server/outputChannel';
 import { ConnectionStatus } from './types/trace';
+import { GraphViewProvider } from './webview/graphViewProvider';
 
 export interface ExtensionApi {
   client: AgentLoupeClient;
@@ -14,11 +15,13 @@ export interface ExtensionApi {
   matcher: FunctionSpanMatcher;
   decorator: TraceGutterDecorator;
   hoverProvider: TraceHoverProvider;
+  graphProvider: GraphViewProvider;
 }
 
 let activeClient: AgentLoupeClient | null = null;
 let activeDiscovery: ServerDiscovery | null = null;
 let activeDecorator: TraceGutterDecorator | null = null;
+let activeGraphProvider: GraphViewProvider | null = null;
 
 /**
  * Activates the AgentLoupe extension.
@@ -107,6 +110,27 @@ export async function activate(context: vscode.ExtensionContext): Promise<Extens
     decorator.updateEditor(vscode.window.activeTextEditor);
   }
 
+  // Initialize Sidebar Execution Graph View Provider (Webview)
+  const graphProvider = new GraphViewProvider(context.extensionUri, {
+    logger: outputChannel,
+    host,
+    port,
+  });
+  activeGraphProvider = graphProvider;
+  context.subscriptions.push(graphProvider);
+
+  context.subscriptions.push(
+    vscode.window.registerWebviewViewProvider(
+      GraphViewProvider.viewType,
+      graphProvider,
+      {
+        webviewOptions: {
+          retainContextWhenHidden: true,
+        },
+      }
+    )
+  );
+
   // Initialize Server Discovery and Daemon Lifecycle Manager
   const discovery = new ServerDiscovery({
     host,
@@ -142,18 +166,21 @@ export async function activate(context: vscode.ExtensionContext): Promise<Extens
     outputChannel.debug(`Trace stream ready: ${spans.length} historical spans in backlog`);
     matcher.addSpans(spans);
     decorator.requestUpdate();
+    graphProvider.addSpans(spans);
   });
 
   client.onSpan((span) => {
     outputChannel.debug(`Live span received: ${span.name} [${span.span_id}] (run: ${span.run_id})`);
     matcher.addSpan(span);
     decorator.requestUpdate();
+    graphProvider.addSpan(span);
   });
 
   client.onSpans((spans) => {
     outputChannel.debug(`Live batch received: ${spans.length} spans`);
     matcher.addSpans(spans);
     decorator.requestUpdate();
+    graphProvider.addSpans(spans);
   });
 
   // Connection management routine
@@ -183,6 +210,13 @@ export async function activate(context: vscode.ExtensionContext): Promise<Extens
       outputChannel.info('Manual reconnect requested by user.');
       client.disconnect();
       await startConnection();
+    }),
+    vscode.commands.registerCommand('agentloupe.refreshGraph', () => {
+      outputChannel.info('Manual graph refresh requested');
+      graphProvider.refresh();
+    }),
+    vscode.commands.registerCommand('agentloupe.focusGraphView', async () => {
+      await vscode.commands.executeCommand('agentloupe.graphView.focus');
     }),
     vscode.commands.registerCommand(
       'agentloupe.openTrace',
@@ -235,6 +269,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<Extens
     matcher,
     decorator,
     hoverProvider,
+    graphProvider,
   };
 }
 
@@ -243,6 +278,10 @@ export async function activate(context: vscode.ExtensionContext): Promise<Extens
  * Performs clean shutdown of WebSocket connections, spawned daemon processes, and decorations.
  */
 export function deactivate(): void {
+  if (activeGraphProvider) {
+    activeGraphProvider.dispose();
+    activeGraphProvider = null;
+  }
   if (activeDecorator) {
     activeDecorator.dispose();
     activeDecorator = null;

@@ -30,13 +30,34 @@
   },
   "activationEvents": [
     "onStartupFinished",
+    "onView:agentloupe.graphView",
     "onCommand:agentloupe.helloWorld",
     "onCommand:agentloupe.showOutputChannel",
     "onCommand:agentloupe.reconnect",
     "onCommand:agentloupe.openTrace",
-    "onCommand:agentloupe.copyRunId"
+    "onCommand:agentloupe.copyRunId",
+    "onCommand:agentloupe.refreshGraph",
+    "onCommand:agentloupe.focusGraphView"
   ],
   "contributes": {
+    "viewsContainers": {
+      "activitybar": [
+        {
+          "id": "agentloupe-sidebar",
+          "title": "AgentLoupe",
+          "icon": "icons/loupe-success.svg"
+        }
+      ]
+    },
+    "views": {
+      "agentloupe-sidebar": [
+        {
+          "id": "agentloupe.graphView",
+          "name": "Execution Graph",
+          "type": "webview"
+        }
+      ]
+    },
     "commands": [
       {
         "command": "agentloupe.helloWorld",
@@ -61,6 +82,16 @@
       {
         "command": "agentloupe.copyRunId",
         "title": "AgentLoupe: Copy Run ID",
+        "category": "AgentLoupe"
+      },
+      {
+        "command": "agentloupe.refreshGraph",
+        "title": "AgentLoupe: Refresh Execution Graph",
+        "category": "AgentLoupe"
+      },
+      {
+        "command": "agentloupe.focusGraphView",
+        "title": "AgentLoupe: Focus Execution Graph",
         "category": "AgentLoupe"
       }
     ],
