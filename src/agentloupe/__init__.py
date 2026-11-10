@@ -97,6 +97,23 @@ from agentloupe.integrations.pydantic_ai import (
     PYDANTIC_AI_DIVERGENCE_MAP,
     instrument_pydantic_ai,
 )
+from agentloupe.judge import (
+    DEFAULT_JUDGE_RUBRIC,
+    AnthropicJudge,
+    JudgeContext,
+    JudgeEvaluator,
+    JudgeNotFoundError,
+    JudgeRegistry,
+    JudgeResult,
+    OpenAIJudge,
+    SpanNotFoundError,
+    get_judge,
+    get_registry,
+    list_judges,
+    register_judge,
+    reset_registry,
+    run_judge_evaluation,
+)
 from agentloupe.mcp.client import (
     MCPTracingClient,
     McpCallContext,
@@ -478,4 +495,20 @@ __all__ = [
     # CI GitHub Action symbols (Phase v0.7.5)
     "format_pr_comment",
     "post_or_update_comment",
+    # LLM-as-Judge Hook symbols (Phase v0.9.4)
+    "JudgeContext",
+    "JudgeResult",
+    "JudgeEvaluator",
+    "OpenAIJudge",
+    "AnthropicJudge",
+    "DEFAULT_JUDGE_RUBRIC",
+    "JudgeRegistry",
+    "get_registry",
+    "register_judge",
+    "get_judge",
+    "list_judges",
+    "reset_registry",
+    "run_judge_evaluation",
+    "SpanNotFoundError",
+    "JudgeNotFoundError",
 ]

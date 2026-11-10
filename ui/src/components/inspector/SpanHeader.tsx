@@ -1,4 +1,4 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect } from 'react';
 import { Span } from '../../types/span';
 import { SpanBadge } from '../timeline/SpanBadge';
 import { formatDuration, toMs } from '../timeline/useTimelineLayout';
@@ -18,11 +18,15 @@ import {
   AlertTriangle,
   Shield,
   Play,
+  Scale,
 } from 'lucide-react';
 import { renderStringWithRedaction } from './AttributeTree';
 import { useBreakpointStore, hasBreakpoint } from '../../state/breakpointStore';
 import { useAnomalyStore } from '../../state/anomalyStore';
 import { usePlaygroundStore } from '../../state/playgroundStore';
+import { useJudgeStore } from '../../state/judgeStore';
+import { useSpanStore } from '../../state/spanStore';
+import { findEvaluationForSpan } from '../../types/judge';
 import { isPlaygroundEligible } from '../../types/playground';
 import { isStandaloneMode } from '../../lib/standaloneBundle';
 import {
@@ -79,6 +83,20 @@ export const SpanHeader: React.FC<SpanHeaderProps> = ({
 
   const anomaliesList = useAnomalyStore((state) => state.anomalies);
   const rationalesList = useAnomalyStore((state) => state.rationales);
+
+  const judgeConfig = useJudgeStore((state) => state.config);
+  const evaluatingSpanId = useJudgeStore((state) => state.evaluatingSpanId);
+  const judgeError = useJudgeStore((state) => state.error);
+  const allSpans = useSpanStore((state) => state.spans);
+
+  useEffect(() => {
+    if (!judgeConfig && !isStandaloneMode()) {
+      useJudgeStore.getState().fetchConfig();
+    }
+  }, [judgeConfig]);
+
+  const evalData = useMemo(() => findEvaluationForSpan(span, allSpans), [span, allSpans]);
+  const isEvaluating = evaluatingSpanId === span.span_id;
 
   const activeRationale = useMemo(() => {
     if (rationale !== undefined) return rationale;
@@ -218,6 +236,21 @@ export const SpanHeader: React.FC<SpanHeaderProps> = ({
             </button>
           )}
 
+          {/* LLM-as-Judge Trigger Button */}
+          {judgeConfig?.enabled && !isStandaloneMode() && span.name !== 'gen_ai.evaluation' && (
+            <button
+              type="button"
+              className={`inspector-header-action-btn judge-btn ${isEvaluating ? 'judge-evaluating' : ''}`}
+              onClick={() => useJudgeStore.getState().evaluateSpan(span.trace_id, span.span_id)}
+              disabled={isEvaluating}
+              title={isEvaluating ? 'Evaluating span with LLM Judge...' : 'Evaluate with LLM Judge'}
+              aria-label="Evaluate with LLM Judge"
+            >
+              <Scale size={13} className={isEvaluating ? 'animate-spin' : ''} />
+              <span>{isEvaluating ? 'Evaluating...' : 'Judge'}</span>
+            </button>
+          )}
+
           {/* One-click Copy Raw JSON Button */}
           <button
             type="button"
@@ -303,7 +336,34 @@ export const SpanHeader: React.FC<SpanHeaderProps> = ({
             {eventCount} {eventCount === 1 ? 'event' : 'events'}
           </span>
         )}
+
+        {/* LLM Judge Evaluation Badge if evaluated */}
+        {evalData && (
+          <span
+            className={`span-status-tag span-status-eval ${evalData.score >= 0.7 ? 'eval-pass' : 'eval-fail'}`}
+            title={`LLM Judge: ${evalData.score.toFixed(2)} (${evalData.label.toUpperCase()})\n${evalData.rationale}`}
+          >
+            <Scale size={11} style={{ marginRight: 4 }} />
+            {evalData.score.toFixed(2)} {evalData.label.toUpperCase()}
+          </span>
+        )}
       </div>
+
+      {/* Judge Error Alert (if present) */}
+      {judgeError && (
+        <div className="inspector-judge-error-alert">
+          <AlertCircle size={13} className="judge-error-icon" />
+          <div className="judge-error-text">{judgeError}</div>
+          <button
+            type="button"
+            className="judge-error-dismiss"
+            onClick={() => useJudgeStore.getState().clearError()}
+            title="Dismiss error"
+          >
+            ×
+          </button>
+        </div>
+      )}
 
       {/* Error Message Alert (if present) */}
       {isError && span.status_message && (
@@ -345,6 +405,45 @@ export const SpanHeader: React.FC<SpanHeaderProps> = ({
           </div>
           <div className="inspector-rationale-body">
             <p className="rationale-text">{renderStringWithRedaction(activeRationale.reason)}</p>
+          </div>
+        </div>
+      )}
+
+      {/* LLM-as-Judge Evaluation Section (Progressive disclosure: rendered only when evaluation exists) */}
+      {evalData && (
+        <div className="inspector-eval-section">
+          <div className="inspector-eval-header">
+            <div className="eval-header-title">
+              <Scale size={14} className="eval-scale-icon" />
+              <span className="eval-title-text">LLM Judge Evaluation</span>
+            </div>
+            <div className="eval-header-pills">
+              <span
+                className={`eval-score-pill mono ${evalData.score >= 0.7 ? 'score-pass' : 'score-fail'}`}
+                title={`Evaluation Score: ${(evalData.score * 100).toFixed(0)}%`}
+              >
+                Score: {evalData.score.toFixed(2)}
+              </span>
+              <span
+                className={`eval-label-pill ${evalData.score >= 0.7 ? 'label-pass' : 'label-fail'}`}
+                title={`Verdict: ${evalData.label.toUpperCase()}`}
+              >
+                {evalData.label.toUpperCase()}
+              </span>
+              {evalData.model && (
+                <span className="eval-model-pill mono" title={`Evaluator model: ${evalData.model}`}>
+                  {evalData.model}
+                </span>
+              )}
+              {evalData.judge_name && (
+                <span className="eval-judge-name-pill" title={`Judge provider: ${evalData.judge_name}`}>
+                  {evalData.judge_name}
+                </span>
+              )}
+            </div>
+          </div>
+          <div className="inspector-eval-body">
+            <p className="eval-rationale-text">{renderStringWithRedaction(evalData.rationale)}</p>
           </div>
         </div>
       )}

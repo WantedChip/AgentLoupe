@@ -60,6 +60,16 @@ AGENTLOUPE_MCP_RESULT = "agentloupe.mcp.result"
 AGENTLOUPE_MCP_STATUS = "agentloupe.mcp.status"
 AGENTLOUPE_MCP_METHOD = "agentloupe.mcp.method"
 
+# LLM-as-Judge Evaluation Semantic Conventions (Phase v0.9)
+GEN_AI_EVALUATION = "gen_ai.evaluation"
+GEN_AI_EVALUATION_SCORE = "gen_ai.evaluation.score"
+GEN_AI_EVALUATION_LABEL = "gen_ai.evaluation.label"
+GEN_AI_EVALUATION_RATIONALE = "gen_ai.evaluation.rationale"
+GEN_AI_EVALUATION_RUBRIC = "gen_ai.evaluation.rubric"
+GEN_AI_EVALUATION_MODEL = "gen_ai.evaluation.model"
+AGENTLOUPE_JUDGE_NAME = "agentloupe.judge.name"
+AGENTLOUPE_TARGET_SPAN_ID = "agentloupe.target_span_id"
+
 
 class GenAiOperationName(str, Enum):
     """Common GenAI operation names."""

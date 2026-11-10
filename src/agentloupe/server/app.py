@@ -34,6 +34,15 @@ from agentloupe.models.playground import (
     PlaygroundResponse,
     PlaygroundUsage,
 )
+
+
+class JudgeEvaluationRequest(BaseModel):
+    """Payload for on-demand LLM-as-Judge scoring requests."""
+
+    judge_name: str | None = None
+    rubric: str | None = None
+    model: str | None = None
+
 from agentloupe.analysis.baseline import record_span_metrics
 from agentloupe.capture.rationale import extract_decision_rationale
 from agentloupe.otel.semconv import (
@@ -1861,6 +1870,139 @@ def create_app(
             db_path=state.db_path,
         )
         return res.to_dict()
+
+    @app.get("/api/judge/config")
+    async def get_judge_config_endpoint() -> dict[str, Any]:
+        """Return judge availability, configured providers, and default judge."""
+        state.record_activity()
+        from agentloupe.judge.registry import get_registry
+
+        reg = get_registry()
+        all_judges = reg.list_judges()
+
+        configured_judges: list[str] = []
+        for j_name in all_judges:
+            evaluator = reg.get(j_name)
+            if evaluator is None:
+                continue
+            if hasattr(evaluator, "is_configured"):
+                if evaluator.is_configured():
+                    configured_judges.append(j_name)
+            else:
+                configured_judges.append(j_name)
+
+        default_judge = reg.get_default_judge_name()
+        if default_judge not in configured_judges and configured_judges:
+            default_judge = configured_judges[0]
+
+        return {
+            "enabled": len(configured_judges) > 0,
+            "available_judges": all_judges,
+            "default_judge": default_judge,
+            "configured_judges": configured_judges,
+        }
+
+    @app.post("/api/traces/{trace_id}/spans/{span_id}/judge")
+    async def evaluate_span_judge_endpoint(
+        trace_id: str,
+        span_id: str,
+        body: JudgeEvaluationRequest | None = None,
+    ) -> dict[str, Any]:
+        """Trigger on-demand evaluation of a span using an LLM-as-Judge scoring evaluator."""
+        state.record_activity()
+        from agentloupe.judge.service import (
+            JudgeNotFoundError,
+            SpanNotFoundError,
+            run_judge_evaluation,
+        )
+        from agentloupe.services.credentials import MissingCredentialError
+        from agentloupe.services.llm_dispatch import ProviderAPIError, ProviderConnectionError
+
+        req = body or JudgeEvaluationRequest()
+
+        async def _broadcast_span(child_span_dict: dict[str, Any]) -> None:
+            try:
+                await state.connection_manager.broadcast(make_span_event(child_span_dict))
+            except Exception as exc:
+                logger.debug("Failed to broadcast judge span: %s", exc)
+
+        try:
+            result, child_span = await run_judge_evaluation(
+                trace_id=trace_id,
+                span_id=span_id,
+                judge_name=req.judge_name,
+                rubric=req.rubric,
+                model=req.model,
+                db_path=state.db_path,
+                broadcast_callback=_broadcast_span,
+            )
+            return {
+                "result": result.to_dict(),
+                "span": child_span,
+            }
+        except SpanNotFoundError as exc:
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc))
+        except JudgeNotFoundError as exc:
+            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc))
+        except MissingCredentialError as exc:
+            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc))
+        except (ProviderAPIError, ProviderConnectionError) as exc:
+            raise HTTPException(status_code=status.HTTP_502_BAD_GATEWAY, detail=str(exc))
+        except Exception as exc:
+            logger.exception("Error evaluating span with LLM judge: %s", exc)
+            raise HTTPException(
+                status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+                detail=f"Judge evaluation failed: {exc}",
+            )
+
+    @app.post("/api/traces/{trace_id}/judge")
+    async def evaluate_trace_judge_endpoint(
+        trace_id: str,
+        body: JudgeEvaluationRequest | None = None,
+    ) -> dict[str, Any]:
+        """Trigger on-demand evaluation of the root span of an entire trace."""
+        state.record_activity()
+        from agentloupe.storage.db import get_connection, init_db
+
+        init_db(state.db_path)
+        conn = get_connection(state.db_path)
+        try:
+            # Query for root span (parent_span_id IS NULL or empty)
+            row = conn.execute(
+                """
+                SELECT span_id FROM spans
+                WHERE trace_id = ? AND (parent_span_id IS NULL OR parent_span_id = '')
+                ORDER BY start_time ASC
+                LIMIT 1;
+                """,
+                (trace_id,),
+            ).fetchone()
+            if not row:
+                row = conn.execute(
+                    """
+                    SELECT span_id FROM spans
+                    WHERE trace_id = ?
+                    ORDER BY start_time ASC
+                    LIMIT 1;
+                    """,
+                    (trace_id,),
+                ).fetchone()
+
+            if not row:
+                raise HTTPException(
+                    status_code=status.HTTP_404_NOT_FOUND,
+                    detail=f"No spans found for trace '{trace_id}'.",
+                )
+            root_span_id = str(row["span_id"])
+        finally:
+            conn.close()
+
+        return await evaluate_span_judge_endpoint(
+            trace_id=trace_id,
+            span_id=root_span_id,
+            body=body,
+        )
+
 
     # Mount frontend static distribution if built
     ui_dist_candidates = [

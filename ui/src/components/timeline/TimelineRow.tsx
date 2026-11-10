@@ -12,9 +12,12 @@ import {
   AlertTriangle,
   GitBranch,
   Server,
+  Scale,
 } from 'lucide-react';
 import { useBreakpointStore, hasBreakpoint } from '../../state/breakpointStore';
 import { useAnomalyStore } from '../../state/anomalyStore';
+import { useSpanStore } from '../../state/spanStore';
+import { findEvaluationForSpan } from '../../types/judge';
 import {
   getAnomaliesForSpan,
   getHighestSeverity,
@@ -57,6 +60,9 @@ export const TimelineRow: React.FC<TimelineRowProps> = ({
     const fromStore = rationalesList.find((r) => r.span_id === span.span_id);
     return fromStore || extractRationaleFromSpan(span);
   }, [span, rationalesList]);
+
+  const allSpans = useSpanStore((state) => state.spans);
+  const spanEval = useMemo(() => findEvaluationForSpan(span, allSpans), [span, allSpans]);
 
   const hasAnomaly = spanAnomalies.length > 0;
   const highestSeverity = getHighestSeverity(spanAnomalies);
@@ -203,6 +209,17 @@ export const TimelineRow: React.FC<TimelineRowProps> = ({
             >
               <GitBranch size={11} style={{ marginRight: 2 }} />
               route
+            </span>
+          )}
+
+          {/* LLM Judge Evaluation Indicator */}
+          {spanEval && span.name !== 'gen_ai.evaluation' && (
+            <span
+              className={`timeline-eval-tag ${spanEval.score >= 0.7 ? 'eval-pass' : 'eval-fail'}`}
+              title={`LLM Judge: ${spanEval.score.toFixed(2)} (${spanEval.label.toUpperCase()})\n${spanEval.rationale}`}
+            >
+              <Scale size={10} style={{ marginRight: 2 }} />
+              {spanEval.score.toFixed(2)}
             </span>
           )}
 
