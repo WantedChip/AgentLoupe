@@ -24,6 +24,7 @@ from agentloupe.judge.service import (
     extract_context_from_span,
     persist_evaluation_child_span,
     run_judge_evaluation,
+    sanitize_secret_text,
 )
 
 __all__ = [
@@ -42,6 +43,7 @@ __all__ = [
     "run_judge_evaluation",
     "persist_evaluation_child_span",
     "extract_context_from_span",
+    "sanitize_secret_text",
     "SpanNotFoundError",
     "JudgeNotFoundError",
 ]

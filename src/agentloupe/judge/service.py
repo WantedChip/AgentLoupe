@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import logging
 from pathlib import Path
+import re
 import secrets
 import time
 from typing import Any, Callable
@@ -50,6 +51,22 @@ class JudgeNotFoundError(Exception):
     def __init__(self, judge_name: str | None) -> None:
         self.judge_name = judge_name
         super().__init__(f"No judge evaluator registered for name: '{judge_name}'.")
+
+
+def sanitize_secret_text(text: str | None) -> str:
+    """Scrub sensitive credentials, API keys, and bearer tokens from text."""
+    if text is None:
+        return ""
+    # Redact standard API key formats (sk-..., Bearer ...)
+    text = re.sub(r"\b(sk-[a-zA-Z0-9_\-]{8,})\b", "sk-***[REDACTED]***", text)
+    text = re.sub(r"(Bearer\s+)[a-zA-Z0-9_\-\.]{8,}", r"\1[REDACTED]", text, flags=re.IGNORECASE)
+    text = re.sub(
+        r"(api[_-]?key|token|secret|password)\s*[:=]\s*['\"]?[a-zA-Z0-9_\-\.]{8,}['\"]?",
+        r"\1=***[REDACTED]***",
+        text,
+        flags=re.IGNORECASE,
+    )
+    return text
 
 
 def extract_context_from_span(
@@ -292,20 +309,21 @@ async def run_judge_evaluation(
         raise
     except Exception as exc:
         eval_error = exc
-        logger.warning("LLM Judge evaluation failed for span %s: %s", span_id, exc)
+        raw_error = str(exc)
+        sanitized_msg = sanitize_secret_text(raw_error)
+        logger.warning("LLM Judge evaluation failed for span %s: %s", span_id, sanitized_msg)
         resolved_model = getattr(evaluator, "model", model or "unknown")
         resolved_rubric = getattr(evaluator, "rubric", rubric or "standard")
-        error_msg = str(exc)
         status_code = getattr(exc, "status_code", None)
 
         result = JudgeResult(
             score=0.0,
             label="ERROR",
-            rationale=f"Evaluation failed: {error_msg}",
+            rationale=f"Evaluation failed: {sanitized_msg}",
             rubric=resolved_rubric,
             model=resolved_model,
             metadata={
-                "error": error_msg,
+                "error": sanitized_msg,
                 "error_type": type(exc).__name__,
                 "status_code": status_code,
             },
@@ -315,7 +333,7 @@ async def run_judge_evaluation(
 
     is_error = eval_error is not None or result.label.upper() == "ERROR"
     child_status = "ERROR" if is_error else "OK"
-    child_status_message = str(eval_error) if eval_error else (result.rationale if is_error else None)
+    child_status_message = sanitize_secret_text(str(eval_error)) if eval_error else (result.rationale if is_error else None)
 
     # 5. Format immutable linked child span
     child_span_id = secrets.token_hex(8)
