@@ -20,6 +20,9 @@ const (
 	// DefaultBatchSize is the default number of spans to request per poll request.
 	DefaultBatchSize = 100
 
+	// MaxBatchSize is the maximum allowed batch size per poll request to enforce resource limits.
+	MaxBatchSize = 1000
+
 	// DefaultTimeout is the default HTTP request timeout.
 	DefaultTimeout = 5 * time.Second
 )
@@ -69,6 +72,9 @@ func (cfg *Config) Validate() error {
 	}
 	if cfg.BatchSize <= 0 {
 		return errors.New("batch_size must be greater than 0")
+	}
+	if cfg.BatchSize > MaxBatchSize {
+		cfg.BatchSize = MaxBatchSize
 	}
 	if cfg.Timeout <= 0 {
 		return errors.New("timeout must be greater than 0")

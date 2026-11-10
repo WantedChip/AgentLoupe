@@ -10,8 +10,16 @@ import time
 from typing import Any, Callable
 
 from agentloupe.judge.base import JudgeContext, JudgeEvaluator, JudgeResult
-from agentloupe.judge.reference import AnthropicJudge, OpenAIJudge
+from agentloupe.judge.reference import (
+    DEFAULT_MAX_INPUT_LENGTH,
+    DEFAULT_MAX_OUTPUT_LENGTH,
+    TRUNCATION_MARKER,
+    AnthropicJudge,
+    OpenAIJudge,
+    truncate_text,
+)
 from agentloupe.judge.registry import get_judge, get_registry
+from agentloupe.services.credentials import MissingCredentialError
 from agentloupe.otel.semconv import (
     AGENTLOUPE_JUDGE_NAME,
     AGENTLOUPE_RUN_ID,
@@ -44,11 +52,15 @@ class JudgeNotFoundError(Exception):
         super().__init__(f"No judge evaluator registered for name: '{judge_name}'.")
 
 
-def extract_context_from_span(span: dict[str, Any]) -> tuple[str | None, str | None]:
+def extract_context_from_span(
+    span: dict[str, Any],
+    max_input_length: int = DEFAULT_MAX_INPUT_LENGTH,
+    max_output_length: int = DEFAULT_MAX_OUTPUT_LENGTH,
+) -> tuple[str | None, str | None]:
     """Extract prompt/input and response/output text from a span's events and attributes.
 
     Returns:
-        (prompt_text, response_text)
+        (prompt_text, response_text) capped to safe max lengths.
     """
     prompt: str | None = None
     response: str | None = None
@@ -103,6 +115,10 @@ def extract_context_from_span(span: dict[str, Any]) -> tuple[str | None, str | N
             summary_parts.append(json.dumps(clean_attrs, ensure_ascii=False, indent=2))
         prompt = "\n".join(summary_parts)
         response = span.get("status_message") or f"Executed with status {span.get('status', 'OK')}"
+
+    # Enforce safe payload length truncation
+    prompt = truncate_text(prompt, max_input_length)
+    response = truncate_text(response, max_output_length)
 
     return prompt, response
 
@@ -265,11 +281,41 @@ async def run_judge_evaluation(
             )
 
     start_time_nano = int(time.time() * 1_000_000_000)
+    eval_error: Exception | None = None
+    result: JudgeResult
 
-    # 4. Execute evaluation
-    result = await evaluator.evaluate(context)
+    # 4. Execute evaluation with resilient fault handling
+    try:
+        result = await evaluator.evaluate(context)
+    except MissingCredentialError:
+        # Re-raise explicit configuration errors so API caller receives HTTP 400
+        raise
+    except Exception as exc:
+        eval_error = exc
+        logger.warning("LLM Judge evaluation failed for span %s: %s", span_id, exc)
+        resolved_model = getattr(evaluator, "model", model or "unknown")
+        resolved_rubric = getattr(evaluator, "rubric", rubric or "standard")
+        error_msg = str(exc)
+        status_code = getattr(exc, "status_code", None)
+
+        result = JudgeResult(
+            score=0.0,
+            label="ERROR",
+            rationale=f"Evaluation failed: {error_msg}",
+            rubric=resolved_rubric,
+            model=resolved_model,
+            metadata={
+                "error": error_msg,
+                "error_type": type(exc).__name__,
+                "status_code": status_code,
+            },
+        )
 
     end_time_nano = int(time.time() * 1_000_000_000)
+
+    is_error = eval_error is not None or result.label.upper() == "ERROR"
+    child_status = "ERROR" if is_error else "OK"
+    child_status_message = str(eval_error) if eval_error else (result.rationale if is_error else None)
 
     # 5. Format immutable linked child span
     child_span_id = secrets.token_hex(8)
@@ -299,8 +345,8 @@ async def run_judge_evaluation(
         "kind": "INTERNAL",
         "start_time": start_time_nano,
         "end_time": end_time_nano,
-        "status": "OK",
-        "status_message": None,
+        "status": child_status,
+        "status_message": child_status_message,
         "resource": span_details.get("resource", {}),
         "attributes": child_attributes,
         "run_id": run_id,

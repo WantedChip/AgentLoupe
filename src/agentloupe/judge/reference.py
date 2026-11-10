@@ -45,10 +45,41 @@ DEFAULT_SYSTEM_PROMPT = (
 )
 
 
-def _format_evaluation_prompt(context: JudgeContext, rubric: str) -> str:
+DEFAULT_MAX_INPUT_LENGTH = 8000
+DEFAULT_MAX_OUTPUT_LENGTH = 8000
+TRUNCATION_MARKER = "\n[...truncated to protect context window...]"
+
+
+def truncate_text(
+    text: str | None,
+    max_length: int = DEFAULT_MAX_INPUT_LENGTH,
+    marker: str = TRUNCATION_MARKER,
+) -> str | None:
+    """Safely cap text length to prevent blowing LLM context windows or incurring runaway costs."""
+    if text is None:
+        return None
+    if len(text) <= max_length:
+        return text
+    return text[:max_length] + marker
+
+
+def _format_evaluation_prompt(
+    context: JudgeContext,
+    rubric: str,
+    max_input_length: int = DEFAULT_MAX_INPUT_LENGTH,
+    max_output_length: int = DEFAULT_MAX_OUTPUT_LENGTH,
+) -> str:
     """Format the evaluation prompt combining context, inputs, outputs, and rubric."""
-    prompt_text = context.prompt if context.prompt is not None else "(no input prompt recorded)"
-    response_text = context.response if context.response is not None else "(no output response recorded)"
+    prompt_text = (
+        truncate_text(context.prompt, max_input_length)
+        if context.prompt is not None
+        else "(no input prompt recorded)"
+    )
+    response_text = (
+        truncate_text(context.response, max_output_length)
+        if context.response is not None
+        else "(no output response recorded)"
+    )
 
     parts = [
         "## Trace Context",
@@ -63,16 +94,19 @@ def _format_evaluation_prompt(context: JudgeContext, rubric: str) -> str:
         response_text,
     ]
 
-    # Include meaningful attributes if available
+    # Include meaningful attributes if available, capped to avoid excessive payloads
     relevant_attrs = {
         k: v for k, v in context.attributes.items()
         if not k.startswith("otel.") and k not in ("span_id", "trace_id", "run_id")
     }
     if relevant_attrs:
+        attrs_str = json.dumps(relevant_attrs, ensure_ascii=False, indent=2)
+        if len(attrs_str) > max_input_length:
+            attrs_str = attrs_str[:max_input_length] + "\n[...attributes truncated...]"
         parts.extend([
             "",
             "## Key Execution Attributes",
-            json.dumps(relevant_attrs, ensure_ascii=False, indent=2),
+            attrs_str,
         ])
 
     parts.extend([
@@ -87,6 +121,15 @@ def _format_evaluation_prompt(context: JudgeContext, rubric: str) -> str:
 def _parse_judge_json_response(content: str, model_name: str, rubric: str) -> JudgeResult:
     """Safely parse JSON response from LLM judge into a structured JudgeResult."""
     text = content.strip()
+    if not text:
+        return JudgeResult(
+            score=0.0,
+            label="ERROR",
+            rationale="Evaluation failed: Empty response received from LLM judge.",
+            rubric=rubric,
+            model=model_name,
+            metadata={"parsed_json": False, "error": "empty_response", "raw_response": ""},
+        )
 
     # Strip code block wrappers if present (e.g. ```json ... ```)
     if "```" in text:
@@ -97,31 +140,59 @@ def _parse_judge_json_response(content: str, model_name: str, rubric: str) -> Ju
     parsed_json = False
     data: dict[str, Any] = {}
     try:
-        data = json.loads(text)
-        if isinstance(data, dict):
+        loaded = json.loads(text)
+        if isinstance(loaded, dict):
+            data = loaded
             parsed_json = True
     except Exception:
         pass
 
     if parsed_json:
-        score_val = data.get("score")
+        if "score" not in data:
+            return JudgeResult(
+                score=0.0,
+                label="ERROR",
+                rationale="Evaluation failed: Missing 'score' field in LLM response JSON.",
+                rubric=rubric,
+                model=model_name,
+                metadata={"parsed_json": True, "error": "missing_score_field", "raw_response": content},
+            )
+
+        score_val = data["score"]
         try:
-            score = float(score_val) if score_val is not None else 0.5
+            score = float(score_val)
         except (ValueError, TypeError):
-            score = 0.5
+            return JudgeResult(
+                score=0.0,
+                label="ERROR",
+                rationale=f"Evaluation failed: Invalid non-numeric score value '{score_val}'.",
+                rubric=rubric,
+                model=model_name,
+                metadata={"parsed_json": True, "error": "invalid_score_type", "raw_response": content},
+            )
 
         label = str(data.get("label") or ("pass" if score >= 0.7 else "fail")).strip().lower()
         rationale = str(data.get("rationale") or "").strip()
     else:
         # Fallback heuristic regex extraction for models that output surrounding commentary
         score_m = re.search(r'"score"\s*:\s*([0-9.]+)', text)
-        label_m = re.search(r'"label"\s*:\s*"([^"]+)"', text, re.IGNORECASE)
-        rationale_m = re.search(r'"rationale"\s*:\s*"([^"]+)"', text)
+        if not score_m:
+            return JudgeResult(
+                score=0.0,
+                label="ERROR",
+                rationale=f"Evaluation failed: Could not parse evaluation score from LLM response: {text[:200]}",
+                rubric=rubric,
+                model=model_name,
+                metadata={"parsed_json": False, "error": "unparseable_output", "raw_response": content},
+            )
 
         try:
-            score = float(score_m.group(1)) if score_m else 0.5
+            score = float(score_m.group(1))
         except (ValueError, TypeError):
-            score = 0.5
+            score = 0.0
+
+        label_m = re.search(r'"label"\s*:\s*"([^"]+)"', text, re.IGNORECASE)
+        rationale_m = re.search(r'"rationale"\s*:\s*"([^"]+)"', text)
 
         label = label_m.group(1).lower() if label_m else ("pass" if score >= 0.7 else "fail")
         rationale = rationale_m.group(1) if rationale_m else text[:400]

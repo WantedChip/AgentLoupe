@@ -114,7 +114,7 @@ func (e *agentloupeExporter) pushTraces(ctx context.Context, td ptrace.Traces) e
 		return fmt.Errorf("agentloupe endpoint %s returned HTTP %d: %s", e.cfg.Endpoint, resp.StatusCode, string(respBody))
 	}
 
-	_, _ = io.Copy(io.Discard, resp.Body)
+	_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, 64*1024))
 
 	e.logger.Debug("Successfully exported traces to AgentLoupe",
 		zap.Int("spans", spanCount),

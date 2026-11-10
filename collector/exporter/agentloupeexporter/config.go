@@ -20,6 +20,9 @@ const (
 	// DefaultQueueSize is the default queue size for the bounded in-memory buffer.
 	DefaultQueueSize = 1000
 
+	// MaxQueueSize is the maximum allowed queue size for the bounded in-memory buffer.
+	MaxQueueSize = 50000
+
 	// DefaultDropOnFailure is the default failure policy: drop failed batches and log
 	// a warning rather than backpressuring upstream production pipelines.
 	DefaultDropOnFailure = true
@@ -74,6 +77,9 @@ func (cfg *Config) Validate() error {
 	}
 	if cfg.QueueSize <= 0 {
 		return errors.New("queue_size must be greater than 0")
+	}
+	if cfg.QueueSize > MaxQueueSize {
+		cfg.QueueSize = MaxQueueSize
 	}
 	enc := strings.ToLower(strings.TrimSpace(cfg.Encoding))
 	if enc != "" && enc != "json" && enc != "protobuf" && enc != "proto" {
