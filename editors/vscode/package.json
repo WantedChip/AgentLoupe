@@ -32,7 +32,9 @@
     "onStartupFinished",
     "onCommand:agentloupe.helloWorld",
     "onCommand:agentloupe.showOutputChannel",
-    "onCommand:agentloupe.reconnect"
+    "onCommand:agentloupe.reconnect",
+    "onCommand:agentloupe.openTrace",
+    "onCommand:agentloupe.copyRunId"
   ],
   "contributes": {
     "commands": [
@@ -49,6 +51,16 @@
       {
         "command": "agentloupe.reconnect",
         "title": "AgentLoupe: Reconnect Server",
+        "category": "AgentLoupe"
+      },
+      {
+        "command": "agentloupe.openTrace",
+        "title": "AgentLoupe: Open Trace in Web UI",
+        "category": "AgentLoupe"
+      },
+      {
+        "command": "agentloupe.copyRunId",
+        "title": "AgentLoupe: Copy Run ID",
         "category": "AgentLoupe"
       }
     ],

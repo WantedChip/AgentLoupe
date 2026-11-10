@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16" fill="none">
+  <!-- Red Loupe Error / Anomaly -->
+  <circle cx="6.5" cy="6.5" r="4.5" stroke="#ef4444" stroke-width="1.5" />
+  <path d="M10 10L14.5 14.5" stroke="#ef4444" stroke-width="1.8" stroke-linecap="round" />
+  <path d="M4.6 4.6L8.4 8.4M8.4 4.6L4.6 8.4" stroke="#ef4444" stroke-width="1.3" stroke-linecap="round" />
+</svg>

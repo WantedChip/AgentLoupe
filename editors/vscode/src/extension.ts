@@ -1,4 +1,7 @@
 import * as vscode from 'vscode';
+import { TraceGutterDecorator } from './decorations/traceGutterDecorator';
+import { FunctionSpanMatcher } from './matching/functionSpanMatcher';
+import { TraceHoverProvider } from './providers/traceHoverProvider';
 import { AgentLoupeClient } from './server/client';
 import { ServerDiscovery } from './server/discovery';
 import { getOutputChannel } from './server/outputChannel';
@@ -8,15 +11,19 @@ export interface ExtensionApi {
   client: AgentLoupeClient;
   discovery: ServerDiscovery;
   outputChannel: ReturnType<typeof getOutputChannel>;
+  matcher: FunctionSpanMatcher;
+  decorator: TraceGutterDecorator;
+  hoverProvider: TraceHoverProvider;
 }
 
 let activeClient: AgentLoupeClient | null = null;
 let activeDiscovery: ServerDiscovery | null = null;
+let activeDecorator: TraceGutterDecorator | null = null;
 
 /**
  * Activates the AgentLoupe extension.
  * Initializes logging, discovers or spawns local daemon, establishes WebSocket streaming,
- * and sets up status bar indicator and commands.
+ * sets up gutter decorations & hover providers for executed functions, and registers commands.
  */
 export async function activate(context: vscode.ExtensionContext): Promise<ExtensionApi> {
   const outputChannel = getOutputChannel();
@@ -65,6 +72,41 @@ export async function activate(context: vscode.ExtensionContext): Promise<Extens
 
   updateStatusBar('connecting');
 
+  // Initialize In-Memory Trace Matcher
+  const matcher = new FunctionSpanMatcher({ logger: outputChannel });
+
+  // Initialize Gutter Decorator (300ms debounced updates)
+  const decorator = new TraceGutterDecorator(matcher, context, {
+    logger: outputChannel,
+    debounceMs: 300,
+  });
+  activeDecorator = decorator;
+  context.subscriptions.push(decorator);
+
+  // Initialize Hover Provider
+  const hoverProvider = new TraceHoverProvider(matcher, { host, port });
+  context.subscriptions.push(
+    vscode.languages.registerHoverProvider({ scheme: 'file' }, hoverProvider)
+  );
+
+  // Hook into Editor Events for Gutter Decorations
+  context.subscriptions.push(
+    vscode.window.onDidChangeActiveTextEditor((editor) => {
+      decorator.updateEditor(editor);
+    }),
+    vscode.workspace.onDidChangeTextDocument((event) => {
+      decorator.onDocumentChanged(event.document);
+    }),
+    vscode.window.onDidChangeVisibleTextEditors((_editors) => {
+      decorator.updateVisibleEditors();
+    })
+  );
+
+  // Initial decoration of active editor
+  if (vscode.window.activeTextEditor) {
+    decorator.updateEditor(vscode.window.activeTextEditor);
+  }
+
   // Initialize Server Discovery and Daemon Lifecycle Manager
   const discovery = new ServerDiscovery({
     host,
@@ -98,14 +140,20 @@ export async function activate(context: vscode.ExtensionContext): Promise<Extens
 
   client.onBacklog((spans) => {
     outputChannel.debug(`Trace stream ready: ${spans.length} historical spans in backlog`);
+    matcher.addSpans(spans);
+    decorator.requestUpdate();
   });
 
   client.onSpan((span) => {
     outputChannel.debug(`Live span received: ${span.name} [${span.span_id}] (run: ${span.run_id})`);
+    matcher.addSpan(span);
+    decorator.requestUpdate();
   });
 
   client.onSpans((spans) => {
     outputChannel.debug(`Live batch received: ${spans.length} spans`);
+    matcher.addSpans(spans);
+    decorator.requestUpdate();
   });
 
   // Connection management routine
@@ -135,6 +183,41 @@ export async function activate(context: vscode.ExtensionContext): Promise<Extens
       outputChannel.info('Manual reconnect requested by user.');
       client.disconnect();
       await startConnection();
+    }),
+    vscode.commands.registerCommand(
+      'agentloupe.openTrace',
+      async (args?: { runId?: string; spanId?: string; host?: string; port?: number } | string) => {
+        let targetRunId = '';
+        let targetSpanId = '';
+        let targetHost = host;
+        let targetPort = port;
+
+        if (typeof args === 'string') {
+          targetRunId = args;
+        } else if (args && typeof args === 'object') {
+          targetRunId = args.runId || '';
+          targetSpanId = args.spanId || '';
+          if (args.host) targetHost = args.host;
+          if (args.port) targetPort = args.port;
+        }
+
+        let url = `http://${targetHost}:${targetPort}/`;
+        const params: string[] = [];
+        if (targetRunId) params.push(`run_id=${encodeURIComponent(targetRunId)}`);
+        if (targetSpanId) params.push(`span_id=${encodeURIComponent(targetSpanId)}`);
+        if (params.length > 0) {
+          url += '?' + params.join('&');
+        }
+
+        outputChannel.info(`Opening trace in browser: ${url}`);
+        await vscode.env.openExternal(vscode.Uri.parse(url));
+      }
+    ),
+    vscode.commands.registerCommand('agentloupe.copyRunId', async (runId?: string) => {
+      if (runId) {
+        await vscode.env.clipboard.writeText(runId);
+        vscode.window.showInformationMessage(`AgentLoupe: Run ID copied to clipboard (${runId})`);
+      }
     })
   );
 
@@ -149,14 +232,21 @@ export async function activate(context: vscode.ExtensionContext): Promise<Extens
     client,
     discovery,
     outputChannel,
+    matcher,
+    decorator,
+    hoverProvider,
   };
 }
 
 /**
  * Deactivates the AgentLoupe extension.
- * Performs clean shutdown of WebSocket connections and spawned daemon processes.
+ * Performs clean shutdown of WebSocket connections, spawned daemon processes, and decorations.
  */
 export function deactivate(): void {
+  if (activeDecorator) {
+    activeDecorator.dispose();
+    activeDecorator = null;
+  }
   if (activeClient) {
     activeClient.dispose();
     activeClient = null;
