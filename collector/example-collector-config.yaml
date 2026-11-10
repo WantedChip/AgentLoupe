@@ -1,0 +1,45 @@
+# AgentLoupe OpenTelemetry Collector Example Configuration
+# Demonstrates teeing live telemetry from an existing OTLP pipeline into AgentLoupe
+# alongside standard/production exporters (such as debug or external APMs).
+
+receivers:
+  otlp:
+    protocols:
+      grpc:
+        endpoint: 0.0.0.0:4317
+      http:
+        endpoint: 0.0.0.0:4318
+
+processors:
+  batch:
+    timeout: 1s
+    send_batch_size: 256
+
+exporters:
+  # Standard debug exporter printing spans to stdout
+  debug:
+    verbosity: detailed
+
+  # AgentLoupe exporter forwarding a tee copy of traces to the local AgentLoupe server
+  agentloupe:
+    # Target URL of AgentLoupe's OTLP/HTTP ingestion endpoint
+    endpoint: "http://localhost:8000/v1/traces"
+    # HTTP request timeout
+    timeout: 5s
+    # Bounded in-memory queue size
+    queue_size: 1000
+    # Good Citizen Guarantee: drop failed batches and log warning instead of backpressuring upstream
+    drop_on_failure: true
+    # Serialization wire format: "json" (default) or "protobuf"
+    encoding: "json"
+
+service:
+  pipelines:
+    traces:
+      receivers: [otlp]
+      processors: [batch]
+      exporters: [debug, agentloupe]
+
+  telemetry:
+    logs:
+      level: info

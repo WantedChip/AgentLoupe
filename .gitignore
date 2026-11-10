@@ -38,3 +38,7 @@ landing-page/pnpm-debug.log*
 editors/vscode/node_modules/
 editors/vscode/dist/
 editors/vscode/*.vsix
+
+# Collector
+collector/dist/
+collector/*.exe

@@ -1,0 +1,18 @@
+dist:
+  name: agentloupe-collector
+  description: AgentLoupe OpenTelemetry Collector Distribution
+  output_path: ./dist
+  version: 0.9.1
+
+exporters:
+  - gomod: github.com/agentloupe/agentloupe/collector v0.9.1
+    import: github.com/agentloupe/agentloupe/collector/exporter/agentloupeexporter
+    name: agentloupeexporter
+    path: ./
+  - gomod: go.opentelemetry.io/collector/exporter/debugexporter v0.165.0
+
+receivers:
+  - gomod: go.opentelemetry.io/collector/receiver/otlpreceiver v0.165.0
+
+processors:
+  - gomod: go.opentelemetry.io/collector/processor/batchprocessor v0.165.0
