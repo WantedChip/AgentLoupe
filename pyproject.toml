@@ -34,6 +34,7 @@ dev = [
 dev = [
     "mkdocs-material>=9.7.7",
     "pip-audit>=2.10.1",
+    "pip-licenses>=5.0.0",
     "pytest>=8.0.0",
 ]
 

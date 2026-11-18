@@ -5,6 +5,15 @@ All notable changes to AgentLoupe will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.0.5] - 2026-11-18
+
+### Added
+- **License & Dependency Audit (v1.0.5):**
+  - **Comprehensive Multi-Ecosystem License Audit (`docs/license-audit.md`):** Formal compliance report auditing all dependencies across Python (`pyproject.toml`), Browser UI (`ui/`), VS Code Extension (`editors/vscode/`), WebGPU Landing Page (`landing-page/`), and Go OpenTelemetry Collector components (`collector/`). Confirms 100% permissive licensing, zero copyleft/viral obligations (0 GPL, 0 AGPL, 0 SSPL), and clean compliance for v1.0.0 General Availability.
+  - **Third-Party Notices & Attribution Registry (`THIRD_PARTY_NOTICES.md`):** Exhaustive repository-level registry detailing 152 Python libraries, 99 Browser UI libraries, 323 VS Code extension libraries, 346 Landing Page libraries, and 96 Go modules with exact versions, SPDX identifiers, author/maintainer attributions, and upstream project links.
+  - **Publish Target Package Root Hygiene:** Verified and established standalone `LICENSE` (MIT) files across all package roots: repository root (`LICENSE`), VS Code Extension (`editors/vscode/LICENSE`), Browser UI (`ui/LICENSE`), WebGPU Landing Page (`landing-page/LICENSE`), and Go Collector (`collector/LICENSE`). Synchronized `package.json` license metadata across all JavaScript/TypeScript subsystems to `"license": "MIT"`.
+  - **Automated Compliance Tooling (`pip-licenses`):** Integrated `pip-licenses>=5.0.0` into the Python development dependency group (`pyproject.toml`) and established standardized verification commands for local development and CI pipelines (`uv run pip-licenses --fail-on "GPL;AGPL;LGPL"`).
+
 ## [1.0.4] - 2026-11-18
 
 ### Added

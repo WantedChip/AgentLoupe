@@ -82,3 +82,4 @@ nav:
       - CLI Reference: cli-reference.md
       - API Reference: api-reference.md
       - OpenTelemetry Span Reference: schema/otel-span-reference.md
+      - License & Dependency Audit: license-audit.md
