@@ -5,6 +5,15 @@ All notable changes to AgentLoupe will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.0.1] - 2026-11-18
+
+### Added
+- **Event & Span Wire Schema Freeze (v1.0.1):**
+  - **Comprehensive Span Reference (`docs/schema/otel-span-reference.md`):** Complete, audited reference cataloging every span and event attribute read or written by AgentLoupe across all sub-systems, frameworks, collectors, and UI components. Defines exact data types, required/optional status, example values, and semantic convention mappings (`gen_ai.*`, `code.*`, `agentloupe.*`).
+  - **Versioned JSON Schema (`schema/agentloupe-otel-v1.schema.json`):** Formal Draft 2020-12 JSON Schema validating spans, events, traces, decision rationales, checkpoints, anomaly flags, MCP tool calls, and offline `.loupe.json` run bundles. Implements Postel's Law: permissive runtime ingestion paired with strict validation in CI.
+  - **Telemetry Stability Policy (`docs/schema/stability-policy.md`):** Formal backward-compatibility commitment establishing that no breaking wire format or attribute changes will occur without a major version bump (v2.0.0+). Documents clear definitions of breaking vs. non-breaking changes, deprecation lifecycles, namespace governance, and 6 realistic worked examples.
+  - **Automated Schema Test Suite (`tests/test_schema_freeze.py`):** 26 automated unit and integration tests verifying schema meta-validity, individual span validation, strict error enforcement, event validation, trace validation, and end-to-end validation of real SQLite stored traces and exported run bundles.
+
 ## [0.9.0] - 2026-11-10
 
 ### Added

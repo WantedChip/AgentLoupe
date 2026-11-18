@@ -1,0 +1,601 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://agentloupe.dev/schema/v1/agentloupe-otel.json",
+  "title": "AgentLoupe OpenTelemetry Telemetry & Wire Format Schema v1.0",
+  "description": "JSON Schema specification for AgentLoupe spans, events, traces, decision rationales, checkpoints, anomaly flags, MCP tool calls, and offline run bundles (.loupe.json). Enforces strict typing for standard OTel gen_ai.* and agentloupe.* attributes while maintaining permissive tolerance for user extensions.",
+  "oneOf": [
+    { "$ref": "#/$defs/Span" },
+    { "$ref": "#/$defs/Trace" },
+    { "$ref": "#/$defs/RunBundle" },
+    { "$ref": "#/$defs/SpanListResponse" }
+  ],
+  "$defs": {
+    "Span": {
+      "type": "object",
+      "title": "Span",
+      "description": "Represents an individual OpenTelemetry span ingested, stored, or emitted by AgentLoupe.",
+      "required": ["trace_id", "span_id", "name", "start_time", "attributes"],
+      "properties": {
+        "trace_id": {
+          "type": "string",
+          "pattern": "^[0-9a-fA-F]{32}$",
+          "description": "16-byte OpenTelemetry trace identifier in 32-character hexadecimal."
+        },
+        "span_id": {
+          "type": "string",
+          "pattern": "^[0-9a-fA-F]{16}$",
+          "description": "8-byte OpenTelemetry span identifier in 16-character hexadecimal."
+        },
+        "parent_span_id": {
+          "type": ["string", "null"],
+          "pattern": "^[0-9a-fA-F]{16}$",
+          "description": "8-byte parent span identifier in 16-character hexadecimal, or null for root spans."
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Human-readable operation name for the span."
+        },
+        "kind": {
+          "type": "string",
+          "enum": ["INTERNAL", "SERVER", "CLIENT", "PRODUCER", "CONSUMER", "UNSPECIFIED"],
+          "default": "INTERNAL",
+          "description": "OpenTelemetry span kind."
+        },
+        "start_time": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Start timestamp in nanoseconds since Unix epoch (UTC)."
+        },
+        "end_time": {
+          "type": ["integer", "null"],
+          "minimum": 0,
+          "description": "End timestamp in nanoseconds since Unix epoch (UTC), or null if active/in-progress."
+        },
+        "status": {
+          "type": "string",
+          "enum": ["UNSET", "OK", "ERROR"],
+          "default": "UNSET",
+          "description": "Execution status code."
+        },
+        "status_message": {
+          "type": ["string", "null"],
+          "description": "Diagnostic error or status description when status is ERROR."
+        },
+        "resource": {
+          "type": "object",
+          "default": {},
+          "description": "Key-value mapping of resource-level attributes."
+        },
+        "attributes": {
+          "$ref": "#/$defs/SpanAttributes",
+          "description": "Key-value dictionary containing standard GenAI conventions and AgentLoupe extensions."
+        },
+        "run_id": {
+          "type": "string",
+          "description": "AgentLoupe execution run identifier grouping all spans in an agent execution."
+        },
+        "events": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/SpanEvent" },
+          "default": [],
+          "description": "Chronological list of timestamped events attached to the span."
+        }
+      },
+      "additionalProperties": true
+    },
+
+    "SpanEvent": {
+      "type": "object",
+      "title": "SpanEvent",
+      "description": "A timestamped point-in-time event attached to a span.",
+      "required": ["name", "timestamp"],
+      "properties": {
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Name of the event (e.g. gen_ai.content.prompt, gen_ai.content.first_chunk)."
+        },
+        "timestamp": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Event occurrence timestamp in nanoseconds since Unix epoch (UTC)."
+        },
+        "attributes": {
+          "type": "object",
+          "default": {},
+          "description": "Key-value attributes attached to the event.",
+          "additionalProperties": true
+        }
+      },
+      "additionalProperties": true
+    },
+
+    "Trace": {
+      "type": "object",
+      "title": "Trace",
+      "description": "A grouped collection of spans sharing a trace_id or run_id.",
+      "required": ["trace_id", "spans"],
+      "properties": {
+        "trace_id": { "type": "string" },
+        "run_id": { "type": "string" },
+        "spans": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/Span" }
+        },
+        "root_span": { "$ref": "#/$defs/Span" },
+        "start_time": { "type": "integer" },
+        "end_time": { "type": ["integer", "null"] },
+        "duration_ms": { "type": "number" }
+      },
+      "additionalProperties": true
+    },
+
+    "SpanListResponse": {
+      "type": "object",
+      "title": "SpanListResponse",
+      "description": "Paginated HTTP response structure returned by GET /api/spans.",
+      "required": ["spans", "has_more"],
+      "properties": {
+        "spans": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/Span" }
+        },
+        "next_cursor": {
+          "type": ["string", "null"]
+        },
+        "has_more": {
+          "type": "boolean"
+        }
+      },
+      "additionalProperties": true
+    },
+
+    "DecisionRationale": {
+      "type": "object",
+      "title": "DecisionRationale",
+      "description": "Captured reasoning behind a conditional branch or routing decision.",
+      "required": ["span_id", "run_id"],
+      "properties": {
+        "span_id": { "type": "string" },
+        "run_id": { "type": "string" },
+        "node_name": { "type": ["string", "null"] },
+        "selected_edge": { "type": ["string", "null"] },
+        "reason": { "type": ["string", "null"] },
+        "confidence": { "type": ["number", "null"] },
+        "created_at": { "type": "integer" }
+      },
+      "additionalProperties": true
+    },
+
+    "CheckpointRecord": {
+      "type": "object",
+      "title": "CheckpointRecord",
+      "description": "Captured state snapshot checkpoint from SQLite storage.",
+      "required": ["checkpoint_id", "thread_id", "run_id", "created_at"],
+      "properties": {
+        "checkpoint_id": { "type": "string" },
+        "thread_id": { "type": "string" },
+        "run_id": { "type": "string" },
+        "parent_checkpoint_id": { "type": ["string", "null"] },
+        "checkpoint_ns": { "type": "string", "default": "" },
+        "superstep_index": { "type": "integer", "default": 0 },
+        "state_blob": { "type": "string" },
+        "metadata_json": { "type": "string" },
+        "checkpoint_json": { "type": "string" },
+        "created_at": { "type": "integer" }
+      },
+      "additionalProperties": true
+    },
+
+    "AnomalyFlagRecord": {
+      "type": "object",
+      "title": "AnomalyFlagRecord",
+      "description": "Persisted advisory anomaly flag (latency/token spike or runaway loop).",
+      "required": ["id", "run_id", "flag_type", "severity", "detail_text"],
+      "properties": {
+        "id": { "type": "string" },
+        "run_id": { "type": "string" },
+        "span_id": { "type": ["string", "null"] },
+        "node_id": { "type": ["string", "null"] },
+        "flag_type": { "type": "string" },
+        "severity": { "type": "string" },
+        "detail_text": { "type": "string" },
+        "metric_value": { "type": ["number", "null"] },
+        "threshold_value": { "type": ["number", "null"] },
+        "created_at": { "type": "integer" }
+      },
+      "additionalProperties": true
+    },
+
+    "McpServerExecution": {
+      "type": "object",
+      "title": "McpServerExecution",
+      "description": "Server-side tool execution span in cooperating MCP architectures.",
+      "required": ["span_id", "tool_name"],
+      "properties": {
+        "span_id": { "type": "string" },
+        "parent_span_id": { "type": ["string", "null"] },
+        "server_name": { "type": ["string", "null"] },
+        "tool_name": { "type": "string" },
+        "arguments": {},
+        "result": {},
+        "status": { "type": "string" },
+        "status_message": { "type": ["string", "null"] },
+        "start_time": { "type": "integer" },
+        "end_time": { "type": ["integer", "null"] },
+        "duration_ms": { "type": ["number", "null"] },
+        "attributes": { "type": "object" }
+      },
+      "additionalProperties": true
+    },
+
+    "McpToolCall": {
+      "type": "object",
+      "title": "McpToolCall",
+      "description": "Client-side MCP tool call with optional nested server executions.",
+      "required": ["span_id", "tool_name"],
+      "properties": {
+        "call_id": { "type": ["string", "null"] },
+        "span_id": { "type": "string" },
+        "parent_span_id": { "type": ["string", "null"] },
+        "server_name": { "type": ["string", "null"] },
+        "tool_name": { "type": "string" },
+        "arguments": {},
+        "result": {},
+        "status": { "type": "string" },
+        "status_message": { "type": ["string", "null"] },
+        "start_time": { "type": "integer" },
+        "end_time": { "type": ["integer", "null"] },
+        "duration_ms": { "type": ["number", "null"] },
+        "attributes": { "type": "object" },
+        "server_execution": {
+          "oneOf": [
+            { "$ref": "#/$defs/McpServerExecution" },
+            { "type": "null" }
+          ]
+        },
+        "server_executions": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/McpServerExecution" }
+        }
+      },
+      "additionalProperties": true
+    },
+
+    "RunMetadata": {
+      "type": "object",
+      "title": "RunMetadata",
+      "description": "Metadata summarizing execution attributes of a run bundle.",
+      "properties": {
+        "run_id": { "type": "string" },
+        "framework": { "type": ["string", "null"] },
+        "start_time": { "type": ["integer", "null"] },
+        "end_time": { "type": ["integer", "null"] },
+        "duration_ms": { "type": ["number", "null"] },
+        "total_spans": { "type": "integer" },
+        "total_checkpoints": { "type": "integer" },
+        "total_rationales": { "type": "integer" },
+        "total_anomalies": { "type": "integer" },
+        "total_mcp_calls": { "type": "integer" },
+        "bundle_size_bytes": { "type": ["integer", "null"] },
+        "labels": { "type": "object" },
+        "thread_id": { "type": ["string", "null"] },
+        "agentloupe_version": { "type": ["string", "null"] },
+        "timing_statistics": { "type": "object" }
+      },
+      "additionalProperties": true
+    },
+
+    "RunBundle": {
+      "type": "object",
+      "title": "RunBundle",
+      "description": "Portable, self-contained offline run bundle (.loupe.json).",
+      "required": ["format_version", "run_id", "exported_at", "spans"],
+      "properties": {
+        "format_version": { "type": "string" },
+        "export_schema_version": { "type": "string" },
+        "run_id": { "type": "string" },
+        "exported_at": { "type": "string" },
+        "bundle_size_bytes": { "type": "integer" },
+        "run_metadata": { "$ref": "#/$defs/RunMetadata" },
+        "spans": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/Span" }
+        },
+        "checkpoints": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/CheckpointRecord" }
+        },
+        "rationales": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/DecisionRationale" }
+        },
+        "anomalies": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/AnomalyFlagRecord" }
+        },
+        "mcp_calls": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/McpToolCall" }
+        }
+      },
+      "additionalProperties": true
+    },
+
+    "SpanAttributes": {
+      "type": "object",
+      "title": "SpanAttributes",
+      "description": "Key-value dictionary of span attributes. Permissively accepts custom attributes while strictly validating standard keys.",
+      "properties": {
+        "gen_ai.system": {
+          "type": "string",
+          "description": "Provider or system name (e.g. openai, anthropic, langgraph, pydantic_ai, crewai, mcp, ollama)."
+        },
+        "gen_ai.operation.name": {
+          "type": "string",
+          "description": "GenAI operation name (e.g. chat, completion, execute_tool, node, chain, invoke)."
+        },
+        "gen_ai.request.model": {
+          "type": "string",
+          "description": "Requested model name (e.g. gpt-4o, claude-3-5-sonnet-20241022)."
+        },
+        "gen_ai.request.temperature": {
+          "type": "number",
+          "description": "Model sampling temperature."
+        },
+        "gen_ai.request.top_p": {
+          "type": "number",
+          "description": "Model nucleus sampling top_p."
+        },
+        "gen_ai.request.max_tokens": {
+          "type": "integer",
+          "description": "Maximum completion tokens requested."
+        },
+        "gen_ai.request.presence_penalty": {
+          "type": "number",
+          "description": "Presence penalty."
+        },
+        "gen_ai.request.frequency_penalty": {
+          "type": "number",
+          "description": "Frequency penalty."
+        },
+        "gen_ai.request.stop_sequences": {
+          "type": "array",
+          "items": { "type": "string" },
+          "description": "Stop sequences requested."
+        },
+        "gen_ai.response.id": {
+          "type": "string",
+          "description": "Provider response completion identifier."
+        },
+        "gen_ai.response.model": {
+          "type": "string",
+          "description": "Actual model utilized by provider."
+        },
+        "gen_ai.response.finish_reasons": {
+          "type": "array",
+          "items": { "type": "string" },
+          "description": "Reasons for generation completion."
+        },
+        "gen_ai.response.time_to_first_token_ms": {
+          "type": "number",
+          "description": "Time to first token in milliseconds."
+        },
+        "gen_ai.usage.input_tokens": {
+          "type": "integer",
+          "description": "Prompt tokens processed."
+        },
+        "gen_ai.usage.output_tokens": {
+          "type": "integer",
+          "description": "Completion tokens generated."
+        },
+        "gen_ai.usage.total_tokens": {
+          "type": "integer",
+          "description": "Total tokens processed (input + output)."
+        },
+        "gen_ai.usage.cost": {
+          "type": "number",
+          "description": "Calculated cost in USD."
+        },
+        "gen_ai.usage.cost_usd": {
+          "type": "number",
+          "description": "Calculated cost in USD."
+        },
+        "gen_ai.aggregated_usage.input_tokens": {
+          "type": "integer",
+          "description": "Aggregated input tokens across run."
+        },
+        "gen_ai.aggregated_usage.output_tokens": {
+          "type": "integer",
+          "description": "Aggregated output tokens across run."
+        },
+        "gen_ai.prompt": {
+          "type": "string",
+          "description": "Prompt text payload."
+        },
+        "gen_ai.completion": {
+          "type": "string",
+          "description": "Completion text payload."
+        },
+        "gen_ai.tool.name": {
+          "type": "string",
+          "description": "Tool name invoked."
+        },
+        "gen_ai.tool.call.id": {
+          "type": "string",
+          "description": "Tool call invocation identifier."
+        },
+        "gen_ai.agent.name": {
+          "type": "string",
+          "description": "Agent or persona name."
+        },
+        "gen_ai.agent.call.id": {
+          "type": "string",
+          "description": "Agent call execution identifier."
+        },
+        "gen_ai.conversation.id": {
+          "type": "string",
+          "description": "Conversation thread identifier."
+        },
+        "gen_ai.evaluation.score": {
+          "type": "number",
+          "description": "LLM Judge evaluation score (0.0 to 1.0)."
+        },
+        "gen_ai.evaluation.label": {
+          "type": "string",
+          "description": "LLM Judge evaluation label (e.g. PASS, FAIL, ERROR)."
+        },
+        "gen_ai.evaluation.rationale": {
+          "type": "string",
+          "description": "LLM Judge reasoning and rationale."
+        },
+        "gen_ai.evaluation.rubric": {
+          "type": "string",
+          "description": "Evaluation rubric or criterion name."
+        },
+        "gen_ai.evaluation.model": {
+          "type": "string",
+          "description": "Judge model utilized."
+        },
+        "code.filepath": {
+          "type": "string",
+          "description": "Source file path where the executed function is defined."
+        },
+        "code.lineno": {
+          "type": "integer",
+          "description": "Source file line number."
+        },
+        "code.function": {
+          "type": "string",
+          "description": "Source function or method name."
+        },
+        "code.namespace": {
+          "type": "string",
+          "description": "Source module, package, or class namespace."
+        },
+        "agentloupe.run_id": {
+          "type": "string",
+          "description": "AgentLoupe pipeline run identifier."
+        },
+        "agentloupe.node.name": {
+          "type": "string",
+          "description": "Graph or workflow node name."
+        },
+        "agentloupe.subgraph": {
+          "type": "string",
+          "description": "Subgraph scope namespace."
+        },
+        "agentloupe.step": {
+          "type": "integer",
+          "description": "Superstep or step execution index."
+        },
+        "agentloupe.source": {
+          "type": "string",
+          "description": "Execution origin flag (live, replayed, forked)."
+        },
+        "agentloupe.ttft_ms": {
+          "type": "number",
+          "description": "Time to first token in milliseconds."
+        },
+        "agentloupe.duration_ms": {
+          "type": "number",
+          "description": "Span duration in milliseconds."
+        },
+        "agentloupe.status": {
+          "type": "string",
+          "description": "Granular execution status."
+        },
+        "agentloupe.decision.reason": {
+          "type": "string",
+          "description": "Extracted decision reasoning/rationale text."
+        },
+        "agentloupe.decision.selected_edge": {
+          "type": "string",
+          "description": "Selected target node/edge at a conditional branch."
+        },
+        "agentloupe.decision.confidence": {
+          "type": "number",
+          "description": "Model self-reported confidence score (0.0 to 1.0)."
+        },
+        "agentloupe.decision.rationale": {
+          "type": "string",
+          "description": "Alias for agentloupe.decision.reason."
+        },
+        "agentloupe.mcp.tool_name": {
+          "type": "string",
+          "description": "Tool name invoked via MCP."
+        },
+        "agentloupe.mcp.server": {
+          "type": "string",
+          "description": "MCP server identifier."
+        },
+        "agentloupe.mcp.status": {
+          "type": "string",
+          "description": "MCP execution status (ok, error)."
+        },
+        "agentloupe.mcp.method": {
+          "type": "string",
+          "description": "MCP protocol method."
+        },
+        "agentloupe.session_id": {
+          "type": "string",
+          "description": "Conversation session identifier."
+        },
+        "agentloupe.session.id": {
+          "type": "string",
+          "description": "Alias for session_id."
+        },
+        "agentloupe.session_label": {
+          "type": "string",
+          "description": "Conversation session title or label."
+        },
+        "agentloupe.session.label": {
+          "type": "string",
+          "description": "Alias for session_label."
+        },
+        "agentloupe.thread_id": {
+          "type": "string",
+          "description": "LangGraph thread identifier."
+        },
+        "agentloupe.checkpoint_id": {
+          "type": "string",
+          "description": "State checkpoint identifier linked to span."
+        },
+        "agentloupe.forked_from_run_id": {
+          "type": "string",
+          "description": "Original run ID for forked executions."
+        },
+        "agentloupe.forked_from_checkpoint_id": {
+          "type": "string",
+          "description": "Checkpoint ID where the fork branched."
+        },
+        "agentloupe.state_modified": {
+          "type": "boolean",
+          "description": "Whether state was modified during fork."
+        },
+        "agentloupe.judge.name": {
+          "type": "string",
+          "description": "Judge evaluator name on gen_ai.evaluation spans."
+        },
+        "agentloupe.target_span_id": {
+          "type": "string",
+          "description": "Target span ID evaluated by judge."
+        },
+        "agentloupe.total_tokens": {
+          "type": "integer",
+          "description": "Direct alias for gen_ai.usage.total_tokens."
+        },
+        "agentloupe.output_tokens": {
+          "type": "integer",
+          "description": "Direct alias for gen_ai.usage.output_tokens."
+        },
+        "agentloupe.cost_usd": {
+          "type": "number",
+          "description": "Direct alias for gen_ai.usage.cost_usd."
+        }
+      },
+      "additionalProperties": true
+    }
+  }
+}
