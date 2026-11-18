@@ -5,18 +5,20 @@ All notable changes to AgentLoupe will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [1.0.5] - 2026-11-18
+## [1.0.0] - 2026-11-18
+
+### General Availability Release
+AgentLoupe v1.0.0 is the first stable, general availability release of the zero-infrastructure, OpenTelemetry-native local debugger for multi-agent LLM systems. This release establishes frozen wire schemas, external framework adapter interfaces, certified third-framework validation (CrewAI alongside LangGraph and PydanticAI), comprehensive public Diátaxis documentation, a 100% zero-copyleft license compliance audit, synchronized multi-registry distribution manifests, and automated multi-registry release pipelines.
 
 ### Added
+- **Coordinated Multi-Registry Release Pipeline (v1.0.6):**
+  - **Automated Multi-Registry Publishing Workflow (`.github/workflows/release.yml`):** Production GitHub Actions pipeline triggered by git release tags (`v*`) or manual `workflow_dispatch` (with `dry_run` simulation option). Automatically runs multi-surface pre-flight tests across Python, TypeScript UI, VS Code Extension, and Go Collector, validates package version alignment, builds distribution artifacts, publishes to PyPI via OIDC Trusted Publishing, publishes the VS Code extension synchronously to Visual Studio Marketplace and Open VSX, extracts release notes, and generates GitHub Releases with attached artifacts (`.whl`, `.tar.gz`, `.vsix`).
+  - **Synchronized 1.0.0 Manifest Alignment:** Unified package versioning to `1.0.0` across all repository manifests (`pyproject.toml`, `src/agentloupe/_version.py`, `editors/vscode/package.json`, `ui/package.json`, and `landing-page/package.json`).
 - **License & Dependency Audit (v1.0.5):**
   - **Comprehensive Multi-Ecosystem License Audit (`docs/license-audit.md`):** Formal compliance report auditing all dependencies across Python (`pyproject.toml`), Browser UI (`ui/`), VS Code Extension (`editors/vscode/`), WebGPU Landing Page (`landing-page/`), and Go OpenTelemetry Collector components (`collector/`). Confirms 100% permissive licensing, zero copyleft/viral obligations (0 GPL, 0 AGPL, 0 SSPL), and clean compliance for v1.0.0 General Availability.
   - **Third-Party Notices & Attribution Registry (`THIRD_PARTY_NOTICES.md`):** Exhaustive repository-level registry detailing 152 Python libraries, 99 Browser UI libraries, 323 VS Code extension libraries, 346 Landing Page libraries, and 96 Go modules with exact versions, SPDX identifiers, author/maintainer attributions, and upstream project links.
   - **Publish Target Package Root Hygiene:** Verified and established standalone `LICENSE` (MIT) files across all package roots: repository root (`LICENSE`), VS Code Extension (`editors/vscode/LICENSE`), Browser UI (`ui/LICENSE`), WebGPU Landing Page (`landing-page/LICENSE`), and Go Collector (`collector/LICENSE`). Synchronized `package.json` license metadata across all JavaScript/TypeScript subsystems to `"license": "MIT"`.
   - **Automated Compliance Tooling (`pip-licenses`):** Integrated `pip-licenses>=5.0.0` into the Python development dependency group (`pyproject.toml`) and established standardized verification commands for local development and CI pipelines (`uv run pip-licenses --fail-on "GPL;AGPL;LGPL"`).
-
-## [1.0.4] - 2026-11-18
-
-### Added
 - **Documentation Polish & Production Readiness (v1.0.4):**
   - **MkDocs Material Documentation Engine (`mkdocs.yml`):** Complete static site generation configuration deployed via GitHub Actions. Features clean Diátaxis navigation (Tutorials, How-to Guides, Concepts, Reference), slate dark mode with light toggle, instant search, copy-to-clipboard code annotations, and Mermaid diagram rendering.
   - **Landing Page & Documentation Hub (`docs/index.md`):** Complete landing page introducing AgentLoupe's zero-infra architecture, core capabilities, Diátaxis quadrant map, and 60-second quickstarts across frameworks.
@@ -27,42 +29,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - **Contribution Guidelines (`CONTRIBUTING.md`):** Comprehensive guide covering project architecture, environment setup (`uv`, `pnpm`, `go`), testing conventions across backends and frontends, documentation serving/building, security auditing, and PR workflows.
   - **README.md Overhaul:** Modernized top-level pitch, architectural diagrams, quickstarts, feature highlights, and Diátaxis navigation links.
   - **Tooling & Dependency Updates (`pyproject.toml`):** Added `mkdocs-material>=9.7.7` to development dependency groups and validated zero warnings with `uv run mkdocs build --strict`.
-
-## [1.0.3] - 2026-11-18
-
-### Added
 - **Third Framework Validation (CrewAI) (v1.0.3):**
   - **Verified Multi-Agent Frameworks Matrix (`docs/integrations/verified-frameworks.md`):** Comprehensive architectural matrix certifying LangGraph, PydanticAI, and CrewAI against AgentLoupe's external OpenTelemetry telemetry contract. Details framework versions, instrumentation approaches (Pattern A Native, Pattern B SpanProcessor, Pattern C Lifecycle Callback), agent boundary support, tool execution with SHA-256 argument hashing, conditional routing, and decision rationale capture.
   - **Production-Grade CrewAI Example (`examples/crewai-example/`):**
     - `adapter.py`: Standalone OpenTelemetry `SpanProcessor` (`CrewAILoupeAdapter`) translating OpenLLMetry / `opentelemetry-instrumentation-crewai` spans into the frozen AgentLoupe v1.0 schema: maps agent personas to `agentloupe.node.name`, team clusters to `agentloupe.subgraph`, tools to `gen_ai.operation.name="execute_tool"`, and manager delegation thoughts to `agentloupe.decision.*`.
     - `run_crew.py`: Complete, runnable multi-agent research crew example with hierarchical orchestration (Lead Manager -> Specialist Researcher with Tool -> Technical Writer). Includes deterministic offline execution mode running out-of-the-box with zero API keys, zero cost, and zero network calls, alongside optional live CrewAI execution.
     - `README.md`: In-depth guide explaining CrewAI concept mapping, exact attribute translation table, offline running instructions, UI inspection guide, and live OpenLLMetry configuration.
-  - **Automated CrewAI Validation Test Suite (`tests/test_crewai_validation.py`):** 7 automated unit and integration tests verifying:
-    - `CrewAILoupeAdapter` attribute translation and delegation decision normalization.
-    - 100% strict schema validation of emitted CrewAI spans and RunBundles against `schema/agentloupe-otel-v1.schema.json` via JSON Schema Draft 2020-12.
-    - SQLite persistence and generated virtual column extraction (`gen_ai_system="crewai"`).
-    - Population and indexing of manager delegation rationales in the `decision_rationale` table.
-    - CI baseline engine (`extract_baseline`) auto-detecting framework as `"crewai"`, extracting node visit sequences, hashed tool calls, and edges with attached rationales.
-    - Myers Diff execution comparison accurately detecting branch divergence when manager agents route to alternate delegates.
-    - Clean CLI execution of `run_crew.py` returning exit code 0.
+  - **Automated CrewAI Validation Test Suite (`tests/test_crewai_validation.py`):** 7 automated unit and integration tests verifying adapter translation, 100% strict schema validation against `schema/agentloupe-otel-v1.schema.json`, SQLite persistence, delegation rationale indexing, baseline framework detection, Myers Diff divergence detection, and clean CLI execution.
   - **Core Agnosticism Verified:** Successfully validated full multi-agent ingestion, hierarchical routing, DAG visualization, and CI diff baselines with **zero modifications** to AgentLoupe core code (`src/agentloupe/`).
-
-## [1.0.2] - 2026-11-18
-
-### Added
 - **Plugin & Framework-Integration Interface Specification (v1.0.2):**
   - **Framework Detection Codebase Audit (`docs/integrations/current-detection-logic.md`):** Complete, rigorous audit of all framework-specific recognition logic across the AgentLoupe codebase. Analyzes span ingestion, SQLite virtual columns, UI DAG derivation (`deriveGraph.ts`, `SpanBadge.tsx`), decision rationale keyword extraction (`capture/rationale.py`), and CI baseline framework detection (`ci/baseline.py`). Evaluates adherence to Master Architecture Report Decision #3 (100% attribute-driven core).
-  - **Developer Framework Integration Guide (`docs/integrations/framework-integration-guide.md`):** Comprehensive step-by-step developer specification establishing the exact OpenTelemetry contract required for any multi-agent framework to integrate with AgentLoupe:
-    - *Agent boundaries:* Emitting `gen_ai.system`, `agentloupe.run_id`, `agentloupe.node.name`, and `agentloupe.subgraph` for clean timeline visualization, DAG construction, and ReAct loop collapsing.
-    - *Tool calls:* Capturing function invocations under `gen_ai.operation.name = "execute_tool"`, `gen_ai.tool.name`, `gen_ai.tool.call.arguments`, and `gen_ai.tool.call.result`, plus MCP extension attributes (`agentloupe.mcp.*`).
-    - *Conditional edges & routing:* Establishing branch transitions and selected destinations via `agentloupe.decision.selected_edge`.
-    - *Decision rationales:* Capturing natural-language justifications, routing explanations, and confidence scores via `agentloupe.decision.reason` and `agentloupe.decision.confidence`, with automatic keyword fallback extraction from output payloads.
-    - *Integration patterns:* Documented architectural patterns covering Native OpenTelemetry (Pattern A), OpenTelemetry `SpanProcessor` adapters (Pattern B), and framework lifecycle callbacks (Pattern C).
+  - **Developer Framework Integration Guide (`docs/integrations/framework-integration-guide.md`):** Comprehensive step-by-step developer specification establishing the exact OpenTelemetry contract required for any multi-agent framework to integrate with AgentLoupe across agent boundaries, tool calls, conditional edges, and decision rationales, covering Native OTel, SpanProcessor, and callback integration patterns.
   - **Appendix Adapter Skeleton (`docs/integrations/framework-integration-guide.md`):** Minimal, working "hello world" adapter skeleton for a hypothetical fourth framework (`AgentFrameworkX`) illustrating non-invasive `SpanProcessor` attribute translation, rationale extraction, and standard OTLP export.
-
-## [1.0.1] - 2026-11-18
-
-### Added
 - **Event & Span Wire Schema Freeze (v1.0.1):**
   - **Comprehensive Span Reference (`docs/schema/otel-span-reference.md`):** Complete, audited reference cataloging every span and event attribute read or written by AgentLoupe across all sub-systems, frameworks, collectors, and UI components. Defines exact data types, required/optional status, example values, and semantic convention mappings (`gen_ai.*`, `code.*`, `agentloupe.*`).
   - **Versioned JSON Schema (`schema/agentloupe-otel-v1.schema.json`):** Formal Draft 2020-12 JSON Schema validating spans, events, traces, decision rationales, checkpoints, anomaly flags, MCP tool calls, and offline `.loupe.json` run bundles. Implements Postel's Law: permissive runtime ingestion paired with strict validation in CI.

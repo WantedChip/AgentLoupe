@@ -1,0 +1,400 @@
+name: Release & Multi-Registry Publish
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: 'Simulate publication in dry-run mode without publishing to live registries'
+        type: boolean
+        required: false
+        default: false
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  preflight:
+    name: Pre-Flight Verification & Multi-Surface Tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup uv
+        uses: astral-sh/setup-uv@v5
+        with:
+          enable-cache: true
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          run_install: false
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: 'pnpm'
+          cache-dependency-path: |
+            ui/pnpm-lock.yaml
+            editors/vscode/pnpm-lock.yaml
+
+      - name: Setup Go
+        uses: actions/setup-go@v5
+        with:
+          go-version: '1.22'
+          cache-dependency-path: collector/go.sum
+
+      - name: Verify Package Version Synchronization
+        shell: bash
+        run: |
+          python -c '
+          import json, re, sys, tomllib
+
+          with open("pyproject.toml", "rb") as f:
+              py_ver = tomllib.load(f)["project"]["version"]
+
+          with open("editors/vscode/package.json", "r", encoding="utf-8") as f:
+              vscode_ver = json.load(f)["version"]
+
+          with open("ui/package.json", "r", encoding="utf-8") as f:
+              ui_ver = json.load(f)["version"]
+
+          with open("landing-page/package.json", "r", encoding="utf-8") as f:
+              landing_ver = json.load(f)["version"]
+
+          sys.path.insert(0, "src")
+          from agentloupe._version import __version__ as code_ver
+
+          print(f"Versions detected:")
+          print(f"  pyproject.toml:             {py_ver}")
+          print(f"  src/agentloupe/_version.py: {code_ver}")
+          print(f"  editors/vscode/package.json: {vscode_ver}")
+          print(f"  ui/package.json:            {ui_ver}")
+          print(f"  landing-page/package.json:  {landing_ver}")
+
+          versions = {py_ver, code_ver, vscode_ver, ui_ver, landing_ver}
+          if len(versions) != 1 or None in versions:
+              print(f"ERROR: Version mismatch detected across packages: {versions}")
+              sys.exit(1)
+
+          # If triggered by a git tag, verify tag matches manifest version
+          ref_name = "${{ github.ref_name }}"
+          ref_type = "${{ github.ref_type }}"
+          if ref_type == "tag" and ref_name.startswith("v"):
+              tag_version = ref_name.lstrip("v")
+              if tag_version != py_ver:
+                  print(f"ERROR: Git tag {ref_name} does not match manifest version {py_ver}")
+                  sys.exit(1)
+              print(f"Tag {ref_name} verified against manifest version {py_ver}.")
+
+          print(f"SUCCESS: All package manifests cleanly synchronized to {py_ver}!")
+          '
+
+      - name: Install Python dependencies
+        run: uv sync --dev
+
+      - name: Verify License Compliance (Zero-Copyleft Gating)
+        run: uv run pip-licenses --fail-on "GPL;AGPL;LGPL"
+
+      - name: Verify Documentation Strict Build
+        run: uv run mkdocs build --strict
+
+      - name: Run Backend Pytest Suite
+        run: uv run pytest
+
+      - name: Install UI dependencies
+        run: pnpm --dir ui install --frozen-lockfile
+
+      - name: Run Frontend UI Test Suite
+        run: pnpm --dir ui test
+
+      - name: Install VS Code Extension dependencies
+        run: pnpm --dir editors/vscode install --frozen-lockfile
+
+      - name: Run VS Code Extension TypeScript Typecheck
+        run: pnpm --dir editors/vscode run typecheck
+
+      - name: Run VS Code Extension Test Suite
+        run: pnpm --dir editors/vscode test
+
+      - name: Run OpenTelemetry Collector Unit Tests
+        run: |
+          cd collector
+          go test -v ./...
+
+  build-python:
+    name: Build Python Package (sdist & wheel)
+    runs-on: ubuntu-latest
+    needs: preflight
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup uv
+        uses: astral-sh/setup-uv@v5
+        with:
+          enable-cache: true
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Build sdist and wheel
+        run: uv build
+
+      - name: Inspect built distributions
+        shell: bash
+        run: |
+          ls -la dist/
+          uv run python -m zipfile -l dist/*.whl
+
+      - name: Upload Python distribution artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: python-dist
+          path: dist/
+          retention-days: 7
+          if-no-files-found: error
+
+  build-vscode:
+    name: Build VS Code Extension (.vsix)
+    runs-on: ubuntu-latest
+    needs: preflight
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          run_install: false
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: 'pnpm'
+          cache-dependency-path: editors/vscode/pnpm-lock.yaml
+
+      - name: Install extension dependencies
+        run: pnpm --dir editors/vscode install --frozen-lockfile
+
+      - name: Compile production bundle
+        run: pnpm --dir editors/vscode run package
+
+      - name: Package extension VSIX
+        run: pnpm --dir editors/vscode exec vsce package --no-dependencies
+
+      - name: Upload VS Code VSIX artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: vscode-vsix
+          path: editors/vscode/*.vsix
+          retention-days: 7
+          if-no-files-found: error
+
+  publish-pypi:
+    name: Publish to PyPI (OIDC Trusted Publishing)
+    runs-on: ubuntu-latest
+    needs: [preflight, build-python]
+    permissions:
+      id-token: write
+    environment:
+      name: pypi
+      url: https://pypi.org/p/agentloupe
+    steps:
+      - name: Download Python distributions
+        uses: actions/download-artifact@v4
+        with:
+          name: python-dist
+          path: dist/
+
+      - name: Dry-Run PyPI Publication (Simulation)
+        if: ${{ github.event.inputs.dry_run == 'true' || github.ref_type != 'tag' }}
+        shell: bash
+        run: |
+          echo "=========================================================="
+          echo "DRY RUN MODE: Validating Python artifacts for PyPI"
+          ls -la dist/
+          echo "PyPI OIDC deployment simulated successfully with zero uploads."
+          echo "=========================================================="
+
+      - name: Publish package distributions to PyPI
+        if: ${{ github.event.inputs.dry_run != 'true' && github.ref_type == 'tag' }}
+        uses: pypa/gh-action-pypi-publish@release/v1
+        with:
+          packages-dir: dist/
+
+  publish-vscode:
+    name: Publish Extension (VS Code Marketplace & Open VSX)
+    runs-on: ubuntu-latest
+    needs: [preflight, build-vscode]
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          run_install: false
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: 'pnpm'
+          cache-dependency-path: editors/vscode/pnpm-lock.yaml
+
+      - name: Install extension dependencies
+        run: pnpm --dir editors/vscode install --frozen-lockfile
+
+      - name: Download VS Code VSIX
+        uses: actions/download-artifact@v4
+        with:
+          name: vscode-vsix
+          path: editors/vscode/
+
+      - name: Locate packaged VSIX
+        id: locate_vsix
+        shell: bash
+        run: |
+          VSIX_PATH=$(ls editors/vscode/*.vsix | head -n 1)
+          if [ -z "$VSIX_PATH" ]; then
+            echo "::error::No .vsix package found in editors/vscode/"
+            exit 1
+          fi
+          echo "vsix_path=$VSIX_PATH" >> "$GITHUB_OUTPUT"
+          echo "Found packaged VSIX: $VSIX_PATH"
+
+      - name: Dry-Run Extension Publication (Simulation)
+        if: ${{ github.event.inputs.dry_run == 'true' || github.ref_type != 'tag' }}
+        shell: bash
+        run: |
+          echo "=========================================================="
+          echo "DRY RUN MODE: Validating package and simulating deployment"
+          echo "Package: ${{ steps.locate_vsix.outputs.vsix_path }}"
+          echo "Target 1: Visual Studio Marketplace"
+          echo "  Command: vsce publish -p [REDACTED] --packagePath ${{ steps.locate_vsix.outputs.vsix_path }} --no-dependencies"
+          echo "Target 2: Open VSX Registry"
+          echo "  Command: ovsx publish -p [REDACTED] ${{ steps.locate_vsix.outputs.vsix_path }} --no-dependencies"
+          echo "=========================================================="
+          echo "Simulated publication completed successfully with zero uploads."
+
+      - name: Publish to Visual Studio Marketplace
+        if: ${{ github.event.inputs.dry_run != 'true' && github.ref_type == 'tag' }}
+        env:
+          VS_MARKETPLACE_TOKEN: ${{ secrets.VS_MARKETPLACE_TOKEN }}
+        shell: bash
+        run: |
+          if [ -z "$VS_MARKETPLACE_TOKEN" ]; then
+            echo "::error::Secret VS_MARKETPLACE_TOKEN is not configured."
+            exit 1
+          fi
+          echo "Publishing ${{ steps.locate_vsix.outputs.vsix_path }} to Visual Studio Marketplace..."
+          pnpm --dir editors/vscode exec vsce publish \
+            -p "$VS_MARKETPLACE_TOKEN" \
+            --packagePath "${{ steps.locate_vsix.outputs.vsix_path }}" \
+            --no-dependencies
+
+      - name: Publish to Open VSX Registry
+        if: ${{ github.event.inputs.dry_run != 'true' && github.ref_type == 'tag' }}
+        env:
+          OPEN_VSX_TOKEN: ${{ secrets.OPEN_VSX_TOKEN }}
+        shell: bash
+        run: |
+          if [ -z "$OPEN_VSX_TOKEN" ]; then
+            echo "::error::Secret OPEN_VSX_TOKEN is not configured."
+            exit 1
+          fi
+          echo "Publishing ${{ steps.locate_vsix.outputs.vsix_path }} to Open VSX Registry..."
+          pnpm --dir editors/vscode exec ovsx publish \
+            -p "$OPEN_VSX_TOKEN" \
+            "${{ steps.locate_vsix.outputs.vsix_path }}" \
+            --no-dependencies
+
+  github-release:
+    name: Create GitHub Release
+    runs-on: ubuntu-latest
+    needs: [preflight, build-python, build-vscode, publish-pypi, publish-vscode]
+    if: always() && needs.preflight.result == 'success' && needs.build-python.result == 'success' && needs.build-vscode.result == 'success' && (needs.publish-pypi.result == 'success' || needs.publish-pypi.result == 'skipped') && (needs.publish-vscode.result == 'success' || needs.publish-vscode.result == 'skipped')
+    permissions:
+      contents: write
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Download Python distributions
+        uses: actions/download-artifact@v4
+        with:
+          name: python-dist
+          path: release-artifacts/dist/
+
+      - name: Download VS Code VSIX
+        uses: actions/download-artifact@v4
+        with:
+          name: vscode-vsix
+          path: release-artifacts/vsix/
+
+      - name: Extract Release Notes from CHANGELOG.md
+        id: changelog_notes
+        shell: bash
+        run: |
+          python -c '
+          import re
+          with open("CHANGELOG.md", "r", encoding="utf-8") as f:
+              content = f.read()
+          # Match first release block after header
+          match = re.search(r"## \[[^\]]+\] - [^\n]+\n(.*?)(?=\n## \[|\Z)", content, re.DOTALL)
+          notes = match.group(1).strip() if match else "AgentLoupe General Availability Release"
+          with open("RELEASE_NOTES.md", "w", encoding="utf-8") as out:
+              out.write(notes + "\n")
+          '
+          echo "Generated release notes:"
+          cat RELEASE_NOTES.md
+
+      - name: Dry-Run GitHub Release (Simulation)
+        if: ${{ github.event.inputs.dry_run == 'true' || github.ref_type != 'tag' }}
+        shell: bash
+        run: |
+          echo "=========================================================="
+          echo "DRY RUN MODE: Simulating GitHub Release creation"
+          echo "Tag: ${{ github.ref_name }}"
+          echo "Artifacts to attach:"
+          ls -la release-artifacts/dist/
+          ls -la release-artifacts/vsix/
+          echo "=========================================================="
+
+      - name: Publish GitHub Release
+        if: ${{ github.event.inputs.dry_run != 'true' && github.ref_type == 'tag' }}
+        uses: softprops/action-gh-release@v2
+        with:
+          body_path: RELEASE_NOTES.md
+          draft: false
+          prerelease: false
+          files: |
+            release-artifacts/dist/*
+            release-artifacts/vsix/*

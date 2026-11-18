@@ -84,10 +84,10 @@ Instead, AgentLoupe is a **lightweight, developer-first, in-editor complement to
    ```
 
 #### 3. Install from VSIX
-1. Download `agentloupe-0.8.0.vsix` from the [GitHub Releases](https://github.com/agentloupe/agentloupe/releases) page.
+1. Download `agentloupe-1.0.0.vsix` from the [GitHub Releases](https://github.com/agentloupe/agentloupe/releases) page.
 2. Install via VS Code:
    ```bash
-   code --install-extension agentloupe-0.8.0.vsix
+   code --install-extension agentloupe-1.0.0.vsix
    ```
    Or open the Extensions view, click the `...` menu in the top-right corner, and select **Install from VSIX...**.
 

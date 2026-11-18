@@ -187,3 +187,4 @@ Every contribution must honor AgentLoupe's locked architectural invariants:
 4. **Update Documentation & Changelog:**
    - If adding a feature or changing CLI/API behavior, update the relevant files in `docs/` and `CHANGELOG.md`.
 5. **Submit Pull Request:** Open a PR against `main` with a clear explanation of what changed, why, and how it was verified.
+

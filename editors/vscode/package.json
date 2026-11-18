@@ -2,7 +2,7 @@
   "name": "agentloupe",
   "displayName": "AgentLoupe",
   "description": "Zero-infra, OpenTelemetry-native local debugger and execution visualizer for multi-agent LLM pipelines. In-editor complement to LangGraph Studio and Langfuse.",
-  "version": "0.8.0",
+  "version": "1.0.0",
   "publisher": "agentloupe",
   "icon": "icon.png",
   "galleryBanner": {

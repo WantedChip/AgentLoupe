@@ -5,6 +5,14 @@ All notable changes to the "agentloupe" extension will be documented in this fil
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.0.0] - 2026-11-18
+
+### Changed
+- **Version Alignment (v1.0.0 General Availability)**:
+  - Synchronized extension manifest version to `1.0.0` aligned with core `agentloupe` Python package and web UI.
+  - Verified full compatibility with the frozen AgentLoupe v1.0 OpenTelemetry wire schema (`schema/agentloupe-otel-v1.schema.json`).
+  - Integrated into the unified multi-registry release pipeline (`.github/workflows/release.yml`) publishing synchronously to Visual Studio Marketplace and Open VSX.
+
 ## [0.8.0] - 2026-11-10
 
 ### Added
