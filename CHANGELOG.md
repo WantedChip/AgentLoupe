@@ -5,6 +5,19 @@ All notable changes to AgentLoupe will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.0.2] - 2026-11-18
+
+### Added
+- **Plugin & Framework-Integration Interface Specification (v1.0.2):**
+  - **Framework Detection Codebase Audit (`docs/integrations/current-detection-logic.md`):** Complete, rigorous audit of all framework-specific recognition logic across the AgentLoupe codebase. Analyzes span ingestion, SQLite virtual columns, UI DAG derivation (`deriveGraph.ts`, `SpanBadge.tsx`), decision rationale keyword extraction (`capture/rationale.py`), and CI baseline framework detection (`ci/baseline.py`). Evaluates adherence to Master Architecture Report Decision #3 (100% attribute-driven core).
+  - **Developer Framework Integration Guide (`docs/integrations/framework-integration-guide.md`):** Comprehensive step-by-step developer specification establishing the exact OpenTelemetry contract required for any multi-agent framework to integrate with AgentLoupe:
+    - *Agent boundaries:* Emitting `gen_ai.system`, `agentloupe.run_id`, `agentloupe.node.name`, and `agentloupe.subgraph` for clean timeline visualization, DAG construction, and ReAct loop collapsing.
+    - *Tool calls:* Capturing function invocations under `gen_ai.operation.name = "execute_tool"`, `gen_ai.tool.name`, `gen_ai.tool.call.arguments`, and `gen_ai.tool.call.result`, plus MCP extension attributes (`agentloupe.mcp.*`).
+    - *Conditional edges & routing:* Establishing branch transitions and selected destinations via `agentloupe.decision.selected_edge`.
+    - *Decision rationales:* Capturing natural-language justifications, routing explanations, and confidence scores via `agentloupe.decision.reason` and `agentloupe.decision.confidence`, with automatic keyword fallback extraction from output payloads.
+    - *Integration patterns:* Documented architectural patterns covering Native OpenTelemetry (Pattern A), OpenTelemetry `SpanProcessor` adapters (Pattern B), and framework lifecycle callbacks (Pattern C).
+  - **Appendix Adapter Skeleton (`docs/integrations/framework-integration-guide.md`):** Minimal, working "hello world" adapter skeleton for a hypothetical fourth framework (`AgentFrameworkX`) illustrating non-invasive `SpanProcessor` attribute translation, rationale extraction, and standard OTLP export.
+
 ## [1.0.1] - 2026-11-18
 
 ### Added
