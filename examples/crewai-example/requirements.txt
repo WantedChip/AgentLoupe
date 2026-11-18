@@ -1,0 +1,8 @@
+# Core Dependencies (Included in AgentLoupe virtual environment)
+opentelemetry-api>=1.20.0
+opentelemetry-sdk>=1.20.0
+
+# Optional Live Dependencies (Required only for live CrewAI execution, not needed for offline mode)
+# crewai>=0.80.0
+# opentelemetry-instrumentation-crewai>=0.30.0
+# opentelemetry-instrumentation-openai>=0.30.0

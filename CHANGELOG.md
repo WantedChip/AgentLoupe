@@ -5,6 +5,25 @@ All notable changes to AgentLoupe will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.0.3] - 2026-11-18
+
+### Added
+- **Third Framework Validation (CrewAI) (v1.0.3):**
+  - **Verified Multi-Agent Frameworks Matrix (`docs/integrations/verified-frameworks.md`):** Comprehensive architectural matrix certifying LangGraph, PydanticAI, and CrewAI against AgentLoupe's external OpenTelemetry telemetry contract. Details framework versions, instrumentation approaches (Pattern A Native, Pattern B SpanProcessor, Pattern C Lifecycle Callback), agent boundary support, tool execution with SHA-256 argument hashing, conditional routing, and decision rationale capture.
+  - **Production-Grade CrewAI Example (`examples/crewai-example/`):**
+    - `adapter.py`: Standalone OpenTelemetry `SpanProcessor` (`CrewAILoupeAdapter`) translating OpenLLMetry / `opentelemetry-instrumentation-crewai` spans into the frozen AgentLoupe v1.0 schema: maps agent personas to `agentloupe.node.name`, team clusters to `agentloupe.subgraph`, tools to `gen_ai.operation.name="execute_tool"`, and manager delegation thoughts to `agentloupe.decision.*`.
+    - `run_crew.py`: Complete, runnable multi-agent research crew example with hierarchical orchestration (Lead Manager -> Specialist Researcher with Tool -> Technical Writer). Includes deterministic offline execution mode running out-of-the-box with zero API keys, zero cost, and zero network calls, alongside optional live CrewAI execution.
+    - `README.md`: In-depth guide explaining CrewAI concept mapping, exact attribute translation table, offline running instructions, UI inspection guide, and live OpenLLMetry configuration.
+  - **Automated CrewAI Validation Test Suite (`tests/test_crewai_validation.py`):** 7 automated unit and integration tests verifying:
+    - `CrewAILoupeAdapter` attribute translation and delegation decision normalization.
+    - 100% strict schema validation of emitted CrewAI spans and RunBundles against `schema/agentloupe-otel-v1.schema.json` via JSON Schema Draft 2020-12.
+    - SQLite persistence and generated virtual column extraction (`gen_ai_system="crewai"`).
+    - Population and indexing of manager delegation rationales in the `decision_rationale` table.
+    - CI baseline engine (`extract_baseline`) auto-detecting framework as `"crewai"`, extracting node visit sequences, hashed tool calls, and edges with attached rationales.
+    - Myers Diff execution comparison accurately detecting branch divergence when manager agents route to alternate delegates.
+    - Clean CLI execution of `run_crew.py` returning exit code 0.
+  - **Core Agnosticism Verified:** Successfully validated full multi-agent ingestion, hierarchical routing, DAG visualization, and CI diff baselines with **zero modifications** to AgentLoupe core code (`src/agentloupe/`).
+
 ## [1.0.2] - 2026-11-18
 
 ### Added
