@@ -51,7 +51,7 @@ In strict adherence to AgentLoupe's zero-infrastructure and data privacy guarant
 
 > [!IMPORTANT]
 > For complete data-handling guarantees, attack surface analysis, and privacy policies, read:
-> - [AgentLoupe Security Policy & Air-Gapped Operation (`SECURITY.md`)](../../SECURITY.md)
+> - [AgentLoupe Security Policy & Threat Model](../threat-model.md)
 > - [Comprehensive Threat Model & Entry Point Analysis (`docs/threat-model.md`)](../threat-model.md)
 > - [Component Hardening & Resource Protection Checklist (`docs/hardening-checklist.md`)](../hardening-checklist.md)
 

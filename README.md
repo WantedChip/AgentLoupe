@@ -1,139 +1,185 @@
 # AgentLoupe
 
-> A zero-infra, OpenTelemetry-native local debugger for multi-agent pipelines.
+> **A zero-infra, OpenTelemetry-native local debugger for multi-agent LLM pipelines.**
 
-AgentLoupe is a local-first debugging tool for multi-agent LLM pipelines — starting with LangGraph and PydanticAI, and expanding to any framework that speaks OpenTelemetry. `pip install`, add one decorator, and a browser tab opens showing exactly what your agents did and why. No Docker, no signup, no cloud account.
+AgentLoupe is a local-first observability and debugging tool designed for developers building multi-agent AI pipelines with **LangGraph**, **PydanticAI**, **CrewAI**, or any framework emitting standard OpenTelemetry spans. `pip install`, add one decorator or adapter, and a browser tab opens showing exactly what your agents did and *why*. No Docker, no external databases, no signup, and zero cloud lock-in.
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
-[![Status: v0.9.0](https://img.shields.io/badge/status-v0.9.0--complete-brightgreen.svg)](#status)
+[![Status: v1.0.4](https://img.shields.io/badge/status-v1.0.4--ready-brightgreen.svg)](#status)
 [![OpenTelemetry](https://img.shields.io/badge/built%20with-OpenTelemetry-425CC7.svg)](https://opentelemetry.io/)
-[![Zero Infra](https://img.shields.io/badge/setup-zero--infra-brightgreen.svg)](#what-this-is)
-[![Security Policy](https://img.shields.io/badge/security-audited-blue.svg)](SECURITY.md)
+[![Zero Infra](https://img.shields.io/badge/setup-zero--infra-brightgreen.svg)](#zero-infrastructure-guarantee)
+[![Docs](https://img.shields.io/badge/docs-mkdocs--material-blue.svg)](docs/index.md)
+[![Security Audited](https://img.shields.io/badge/security-audited-blue.svg)](SECURITY.md)
 
 ---
 
-## What this is
+## What is AgentLoupe?
 
-Multi-agent pipelines fail in ways that are hard to see from logs alone — which branch a router took, why it took it, what state looked like at each step, what a tool call actually returned. AgentLoupe captures all of that as standard OpenTelemetry spans and gives you a live, local timeline, in-editor gutter decorations, and interactive execution graphs to step through it — no separate server to run, no infrastructure to stand up.
+Multi-agent pipelines fail in ways that are hard to diagnose from flat terminal logs alone:
+- **Invisible Routing:** Which conditional edge did the router fire, and *why* did it fire?
+- **Opaque State Transitions:** How did agent scratchpads and memory evolve across 15 iterative ReAct loops?
+- **Fragmented Tool Invocations:** Did the tool fail due to bad arguments, a network timeout, or Model Context Protocol (MCP) negotiation?
+- **Infrastructure Overhead:** Why should debugging a local Python script require running Docker Compose stacks with Postgres, Redis, and ClickHouse?
 
-## Why
-
-Tools like LangGraph Studio and Langfuse already do a lot of this well. LangGraph Studio needs its own desktop app and a running server; Langfuse needs Docker and a database. AgentLoupe aims to be genuinely zero-infra — plus go a level deeper on *why* a pipeline behaved the way it did, not just *what* happened: decision rationale at conditional edges, and Model Context Protocol (MCP) tool calls woven directly into the same timeline as the pipeline that triggered them.
+AgentLoupe captures execution as standard OpenTelemetry spans and gives you a live, local timeline, in-editor VS Code gutter indicators, interactive React Flow execution graphs, and automated CI regression testing — with **zero infrastructure to stand up**.
 
 ---
 
-## Key Highlights
+## System Architecture
 
-- **Zero-infra by default** — `pip install agentloupe`, run your agent, and a browser tab opens showing live execution. Telemetry is saved locally in `.agentloupe/traces.db`.
-- **OpenTelemetry-native** — Built on standard GenAI semantic conventions (`gen_ai.*`), not a bespoke event schema.
-- **Decision-rationale capture** — View *why* a conditional routing edge fired, not just which one was chosen.
-- **Model Context Protocol (MCP) tracing** — Trace MCP client/server tool invocations nested cleanly under the calling agent node.
-- **In-Editor Experience** — Companion [VS Code Extension](editors/vscode/README.md) with gutter indicators, rich hovers, and an interactive sidebar execution graph.
-- **Regression Testing in CI** — Standalone CLI commands and a [GitHub Action](.github/actions/agentloupe-ci) to detect behavioral and rationale regressions on pull requests.
-- **100% Local & Air-Gapped** — Zero analytics, zero usage telemetry, and zero phone-home. See [SECURITY.md](SECURITY.md).
+```mermaid
+flowchart TD
+    subgraph MultiAgentApp["Multi-Agent Applications"]
+        LG["LangGraph<br/>(StateGraph & Pregel)"]
+        PAI["PydanticAI<br/>(Type-Safe Agents)"]
+        CRW["CrewAI<br/>(Hierarchical Crews)"]
+        MCP["Model Context Protocol<br/>(MCP Clients & Servers)"]
+    end
+
+    subgraph CoreEngine["AgentLoupe Core Engine (Zero-Infra)"]
+        Adapter["OpenTelemetry Instrumentation<br/>(OTel GenAI v1.42.0+)"]
+        Storage[("Embedded SQLite WAL<br/>.agentloupe/traces.db")]
+        Analysis["Welford Anomaly Detection<br/>& Myers Diff Engine"]
+        Daemon["Lazy FastAPI Daemon (:8000)<br/>(30m auto-shutdown)"]
+    end
+
+    subgraph ObservabilitySurfaces["Observability & Delivery Surfaces"]
+        UI["Web UI (:8000)<br/>Timeline Waterfall & React Flow DAG"]
+        VSCode["VS Code Extension<br/>Gutter Indicators & Sidebar Webview"]
+        CI["CI Regression Engine<br/>Pytest Marker & GitHub Action"]
+        Collector["OTel Collector<br/>agentloupeexporter & receiver"]
+        Grafana["Grafana Tempo<br/>TraceQL Starter Dashboard"]
+    end
+
+    MultiAgentApp -->|OTel Spans & Events| Adapter
+    Adapter --> Storage
+    Storage --> Analysis
+    Storage --> Daemon
+    Daemon --> UI
+    Daemon --> VSCode
+    Daemon --> CI
+    Daemon --> Collector
+    Collector --> Grafana
+```
+
+---
+
+## 60-Second Quickstart
+
+Install AgentLoupe into your virtual environment:
+
+```bash
+# Using uv (recommended)
+uv add agentloupe
+
+# Using standard pip
+pip install agentloupe
+```
+
+Instrument your agent in three lines of code:
+
+### LangGraph
+```python
+from langgraph.graph import StateGraph
+from agentloupe.integrations.langgraph import instrument
+
+# Build your workflow as normal
+workflow = StateGraph(State)
+# ... add nodes and conditional edges ...
+app = workflow.compile()
+
+# Instrument with AgentLoupe
+instrument(app)
+
+# Execute — telemetry is captured and the UI opens automatically!
+app.invoke({"messages": [("user", "Analyze Q3 financial results")]})
+```
+
+### PydanticAI
+```python
+from pydantic_ai import Agent
+from agentloupe.integrations.pydantic_ai import instrument_pydantic_ai
+
+# Enable instrumentation
+instrument_pydantic_ai()
+
+# Run agent
+agent = Agent("openai:gpt-4o-mini")
+result = agent.run_sync("What is the current system health?")
+```
+
+### CrewAI
+```python
+from crewai import Crew
+from examples.crewai_example.adapter import CrewAILoupeAdapter
+
+# Attach AgentLoupe's OpenTelemetry SpanProcessor adapter
+CrewAILoupeAdapter.attach()
+
+# Run crew
+crew = Crew(agents=[researcher, writer], tasks=[research_task, write_task])
+crew.kickoff()
+```
+
+Open your browser to **`http://localhost:8000`** to inspect the live execution graph, timeline waterfall, decision rationales, and token costs.
+
+---
+
+## Key Capabilities
+
+- **Zero-Infrastructure by Default:** Telemetry is written directly to a local, project-scoped SQLite database (`.agentloupe/traces.db`) using Write-Ahead Logging (WAL). An auto-terminating background server manages the UI without background CPU waste.
+- **OpenTelemetry-Native:** Adheres strictly to standard OpenTelemetry GenAI semantic conventions (`gen_ai.*`, v1.42.0+) with namespaced extensions (`agentloupe.*`).
+- **Decision Rationale Capture ("The Why"):** Extracts and displays the natural-language reasoning and confidence scores behind conditional routing choices.
+- **Model Context Protocol (MCP) Tracing:** Injects W3C `traceparent` headers into MCP JSON-RPC metadata (`params._meta`), linking remote tool executions cleanly beneath calling agent nodes.
+- **Interactive Browser UI:** Chrome DevTools-style waterfall timeline, hierarchical DAG auto-layout via `@xyflow/react` and `ELKjs`, automatic ReAct loop collapsing (`x14`), and a persistent State Inspector.
+- **Time-Travel Replay & State Forking:** Export portable `.loupe.json` run bundles, diff runs with the Myers Diff algorithm, and fork runs at checkpoints with patched state.
+- **Continuous Integration (CI):** Built-in CLI commands (`agentloupe ci compare`) and a bundled pytest plugin (`@pytest.mark.agentloupe_baseline`) to detect behavioral and rationale regressions on pull requests.
+- **100% Local & Privacy-First:** Pre-storage regex masking of PII and credentials, zero cloud phone-home, zero analytics beacons, and air-gapped readiness. See [SECURITY.md](SECURITY.md).
 
 ---
 
 ## Ecosystem & Enterprise Integrations
 
-AgentLoupe scales from a solo developer on localhost to large enterprise teams with centralized OpenTelemetry pipelines. The ecosystem provides two custom OpenTelemetry Collector components, a portable Grafana Tempo starter dashboard, and a pluggable LLM-as-judge scoring hook.
+AgentLoupe seamlessly scales from localhost to enterprise teams with centralized OpenTelemetry telemetry pipelines:
 
-> 📖 **Full Documentation:** Visit the [Ecosystem & Enterprise Integrations Hub](docs/ecosystem/README.md) or walk through the [Demo Script](docs/demo-script.md).
+1. **Tee Production Traces into Workstations (`agentloupeexporter`):** Custom Go Collector exporter that taps live production traces into local developer machines with a non-blocking drop-and-log failure policy ("Good Citizen Guarantee"). See [Exporter Guide](docs/ecosystem/otel-collector-exporter.md).
+2. **Bulk-Export Workstation Traces to Shared Backends (`agentloupereceiver`):** Scrapes local sessions via keyset pagination and pushes them to centralized Grafana Tempo or Jaeger backends. See [Receiver Guide](docs/ecosystem/otel-collector-receiver.md).
+3. **Grafana Starter Dashboard & TraceQL:** Pre-built portable dashboard template (`integrations/grafana/agentloupe-dashboard.json`) for Grafana 10+ with custom TraceQL panels for decision rationales and token costs. See [Grafana Guide](docs/ecosystem/grafana-tempo.md).
+4. **Pluggable LLM-as-Judge:** Opt-in, off-by-default scoring hook evaluating agent responses using OpenAI, Anthropic, or local Ollama models. See [LLM Judge Guide](docs/ecosystem/llm-judge.md).
 
-```mermaid
-flowchart LR
-    subgraph DevWorkstation["Developer Machine"]
-        App["Instrumented Agent<br/>(LangGraph / PydanticAI)"] --> LocalLoupe["AgentLoupe (:8000)<br/>FastAPI + SQLite"]
-    end
+---
 
-    subgraph Collector["OpenTelemetry Collector"]
-        Recv["agentloupereceiver<br/>(Scrape Out)"]
-        Exp["agentloupeexporter<br/>(Tee In)"]
-    end
+## Documentation Hub (Diátaxis)
 
-    subgraph CentralStack["Team Observability Stack"]
-        Tempo[("Grafana Tempo<br/>TraceQL Engine")]
-        Grafana["Grafana 10+<br/>Starter Dashboard"]
-    end
+Our comprehensive documentation is published using **MkDocs Material**:
 
-    %% Pipeline flows
-    App -.->|OTLP| Exp
-    Exp -->|Drop-and-Log Tee| LocalLoupe
-    LocalLoupe -->|Pull /api/spans| Recv
-    Recv -->|OTLP gRPC| Tempo
-    Tempo --> Grafana
+- 🎓 **[Tutorials: Zero to First Trace](docs/getting-started.md)** — Step-by-step onboarding across LangGraph, PydanticAI, and CrewAI.
+- 💡 **[Core Concepts & Architecture](docs/concepts.md)** — Deep dive into OTel spans, DAG derivation, decision rationale capture, and replay.
+- 📖 **[CLI Command Reference](docs/cli-reference.md)** — Complete options, arguments, exit codes, and environment variables.
+- 🔌 **[API Reference](docs/api-reference.md)** — Exhaustive Python SDK, HTTP REST API, and WebSocket streaming reference.
+- 🛠️ **[Framework Integration Guide](docs/integrations/framework-integration-guide.md)** — OpenTelemetry contract for adding custom agent frameworks.
+- 📊 **[Verified Frameworks Matrix](docs/integrations/verified-frameworks.md)** — Official compatibility matrix for LangGraph, PydanticAI, and CrewAI.
+- 🧪 **[CI Baselines Specification](docs/ci-baselines.md)** — Behavioral regression testing with golden `.baseline.json` files.
+- 🤝 **[Contributing Guidelines](CONTRIBUTING.md)** — Development environment setup, testing conventions, and pull request workflow.
+
+To browse the documentation locally with live reload:
+```bash
+uv run mkdocs serve
 ```
-
-### 1. Tee Production Traces into AgentLoupe (`agentloupeexporter`)
-Add AgentLoupe to your existing OpenTelemetry Collector to tap live traces into developer workstations **without touching application code**.
-- **The Good Citizen Guarantee:** Non-blocking drop-and-log failure policy (`drop_on_failure: true`), bounded memory queues, and strict timeouts ensure the exporter never backpressures production telemetry flowing to Datadog or Tempo.
-- **Documentation:** [Add AgentLoupe to an Existing OTel Collector Pipeline](docs/ecosystem/otel-collector-exporter.md)
-
-```yaml
-exporters:
-  agentloupe:
-    endpoint: "http://localhost:8000/v1/traces"
-    timeout: 5s
-    queue_size: 1000
-    drop_on_failure: true
-
-service:
-  pipelines:
-    traces:
-      receivers: [otlp]
-      processors: [batch]
-      exporters: [otlp/production, agentloupe]
-```
-
-### 2. Bulk-Export Workstation Traces to Shared Backends (`agentloupereceiver`)
-Centralize local developer debugging runs into your team's Grafana Tempo, Jaeger, or Datadog cluster.
-- **Keyset Cursor Scraping & Checkpointing:** Pulls from `GET /api/spans` using deterministic keyset pagination on `(start_time, span_id)`. Persists checkpoints atomically to disk (`cursor_file`) for restart resumption with zero duplicate traces.
-- **Documentation:** [Bulk-Export AgentLoupe Sessions to Your Team's Backend](docs/ecosystem/otel-collector-receiver.md)
-
-```yaml
-receivers:
-  agentloupe:
-    endpoint: "http://localhost:8000/api/spans"
-    poll_interval: 5s
-    batch_size: 100
-    cursor_file: ".agentloupe/collector.cursor"
-
-service:
-  pipelines:
-    traces:
-      receivers: [agentloupe]
-      processors: [batch]
-      exporters: [otlp/tempo]
-```
-
-### 3. Grafana Starter Dashboard & TraceQL
-Transform agent traces in Grafana Tempo into rich panels for decision rationales, node execution latencies, MCP tool calls, and token costs.
-- **Zero Runtime Coupling:** Shipped as a portable template (`integrations/grafana/agentloupe-dashboard.json`) targeting schemaVersion 38+ (Grafana 10+). Uses dynamic datasource templating (`$datasource`) with zero hardcoded UIDs.
-- **Documentation:** [Import the Grafana Starter Dashboard & TraceQL Guide](docs/ecosystem/grafana-tempo.md)
-
-### 4. Pluggable LLM-as-Judge Scoring Hook
-Evaluate agent outputs, reasoning, and tool calls with automated LLM scoring.
-- **Strict Off-by-Default Posture:** Zero outbound network calls on startup. Triggers only on explicit user request via the UI or REST API.
-- **Immutable Linked Child Spans:** Persists verdicts as `gen_ai.evaluation` child spans following standard semantic conventions (`gen_ai.evaluation.score`, `rationale`, `model`).
-- **Air-Gapped & Offline Ready:** Supports local models (Ollama, vLLM) with automatic secret scrubbing of credentials.
-- **Documentation:** [Enable LLM-as-Judge Scoring](docs/ecosystem/llm-judge.md) | [Security Policy](SECURITY.md) | [Threat Model](docs/threat-model.md)
 
 ---
 
 ## Status
 
-✅ **Phase v0.9 Complete (Ecosystem Connectors & Hardening):**
-- Local Python Server & SQLite ingestion (`POST /v1/traces`, `GET /api/spans`, WebSocket streaming).
-- Web UI & State Inspector (timeline waterfall, DAG graph, token counter, decision rationale, MCP viewer).
-- In-Editor VS Code Extension (gutter icons, rich Markdown hovers, sidebar webview DAG).
-- CI Integration (CLI diff, baseline assertions, sticky PR comments).
-- OTel Collector Exporter (`agentloupeexporter`) & Receiver (`agentloupereceiver`).
-- Grafana 10+ Starter Dashboard (`integrations/grafana/agentloupe-dashboard.json`).
-- Pluggable LLM-as-Judge Scoring Hook (`agentloupe.judge`).
-- Hardening & Security Audit verified (355 Python tests, 28 Go collector tests, 92 VS Code extension tests, 0 known vulnerabilities via `pip-audit`).
+✅ **Phase v1.0 (Stable Public Release) — In Progress:**
+- **v1.0.1 Complete:** OpenTelemetry Event & Span Schema Freeze (`schema/agentloupe-otel-v1.schema.json`, stability policy).
+- **v1.0.2 Complete:** Framework Integration Interface Specification & Adapter Architecture (`docs/integrations/`).
+- **v1.0.3 Complete:** Third Multi-Agent Framework Validation (`examples/crewai-example/`, compatibility matrix, test suite).
+- **v1.0.4 Complete:** Documentation Polish & Production Readiness (MkDocs Material, Diátaxis layout, exhaustive CLI/API reference, CONTRIBUTING.md).
+- **Next:** v1.0.5 License Audit & Compliance Verification.
 
 ---
 
 ## License
 
-This project is licensed under the MIT License — see [LICENSE](LICENSE) for details.
+This project is licensed under the MIT License — see the [LICENSE](LICENSE) file for details.

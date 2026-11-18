@@ -1,0 +1,84 @@
+site_name: AgentLoupe
+site_description: Zero-infra, OpenTelemetry-native local debugger for multi-agent LLM pipelines.
+site_author: The AgentLoupe Authors
+site_url: https://agentloupe.dev
+repo_name: agentloupe/agentloupe
+repo_url: https://github.com/agentloupe/agentloupe
+edit_uri: edit/main/docs/
+
+theme:
+  name: material
+  palette:
+    - scheme: slate
+      primary: indigo
+      accent: indigo
+      toggle:
+        icon: material/brightness-4
+        name: Switch to light mode
+    - scheme: default
+      primary: indigo
+      accent: indigo
+      toggle:
+        icon: material/brightness-7
+        name: Switch to dark mode
+  features:
+    - navigation.instant
+    - navigation.tracking
+    - navigation.tabs
+    - navigation.sections
+    - navigation.top
+    - search.suggest
+    - search.highlight
+    - content.code.copy
+    - content.code.annotate
+  icon:
+    repo: fontawesome/brands/github
+
+plugins:
+  - search
+
+markdown_extensions:
+  - admonition
+  - pymdownx.details
+  - pymdownx.superfences:
+      custom_fences:
+        - name: mermaid
+          class: mermaid
+          format: !!python/name:pymdownx.superfences.fence_code_format
+  - pymdownx.highlight:
+      anchor_linenums: true
+      line_spans: __span
+      pygments_lang_class: true
+  - pymdownx.inlinehilite
+  - pymdownx.snippets
+  - pymdownx.tabbed:
+      alternate_style: true
+  - tables
+  - attr_list
+  - md_in_html
+
+nav:
+  - Home: index.md
+  - Tutorials:
+      - Zero to First Trace: getting-started.md
+  - How-to Guides:
+      - Framework Integration Guide: integrations/framework-integration-guide.md
+      - Verified Frameworks Matrix: integrations/verified-frameworks.md
+      - CI Baselines & Regression: ci-baselines.md
+      - LLM-as-Judge Scoring: ecosystem/llm-judge.md
+      - OTel Collector Exporter: ecosystem/otel-collector-exporter.md
+      - OTel Collector Receiver: ecosystem/otel-collector-receiver.md
+      - Grafana Tempo Integration: ecosystem/grafana-tempo.md
+      - Demo Walkthrough Script: demo-script.md
+  - Concepts:
+      - Core Concepts & Architecture: concepts.md
+      - LLM-as-Judge Specification: llm-judge.md
+      - Telemetry Stability Policy: schema/stability-policy.md
+      - Threat Model & Security: threat-model.md
+      - Component Hardening Checklist: hardening-checklist.md
+      - Ecosystem Architecture: ecosystem/README.md
+      - Detection Logic Audit: integrations/current-detection-logic.md
+  - Reference:
+      - CLI Reference: cli-reference.md
+      - API Reference: api-reference.md
+      - OpenTelemetry Span Reference: schema/otel-span-reference.md

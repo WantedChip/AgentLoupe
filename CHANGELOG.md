@@ -5,6 +5,20 @@ All notable changes to AgentLoupe will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.0.4] - 2026-11-18
+
+### Added
+- **Documentation Polish & Production Readiness (v1.0.4):**
+  - **MkDocs Material Documentation Engine (`mkdocs.yml`):** Complete static site generation configuration deployed via GitHub Actions. Features clean Diátaxis navigation (Tutorials, How-to Guides, Concepts, Reference), slate dark mode with light toggle, instant search, copy-to-clipboard code annotations, and Mermaid diagram rendering.
+  - **Landing Page & Documentation Hub (`docs/index.md`):** Complete landing page introducing AgentLoupe's zero-infra architecture, core capabilities, Diátaxis quadrant map, and 60-second quickstarts across frameworks.
+  - **Zero to First Trace Tutorial (`docs/getting-started.md`):** Comprehensive step-by-step tutorial holding the reader's hand from installation to viewing live execution traces across LangGraph, PydanticAI, and CrewAI. Covers deterministic zero-cost offline simulation mode, UI navigation, and server management.
+  - **Core Concepts & Architecture Deep Dive (`docs/concepts.md`):** In-depth technical explanations of OpenTelemetry span models (`gen_ai.*` v1.42.0+ and `agentloupe.*`), streaming TTFT granularity, dynamic DAG derivation, ReAct loop collapsing (`x14`), decision rationale capture ("The Why"), MCP distributed tracing (SEP-414), offline `.loupe.json` run bundles, Myers Diff alignment, zero-infra guarantees, Welford anomaly detection, and pre-storage PII redaction.
+  - **Exhaustive CLI Reference (`docs/cli-reference.md`):** Complete documentation of all CLI commands (`agentloupe server`, `agentloupe ci baseline save`, `agentloupe ci compare`, `agentloupe ci run`), arguments, options, exit codes, configuration file schemas (`.agentloupe.toml`, `pyproject.toml`), and exhaustive table of 23 environment variables.
+  - **Exhaustive Python, REST & WebSocket API Reference (`docs/api-reference.md`):** Detailed specifications of all public Python SDK exports (`agentloupe.integrations.*`, `agentloupe.capture.*`, `agentloupe.replay.*`, `agentloupe.diff.*`, `agentloupe.mcp.*`, `agentloupe.session.*`, `agentloupe.search.*`, `agentloupe.judge.*`, `agentloupe.ci.*`, `agentloupe.server.*`), REST endpoints (`POST /v1/traces`, `GET /api/spans`, `GET/POST /api/runs/*`, `GET /api/search`, `POST /api/judge/*`), and WebSocket streaming event message schemas (`hello`, `backlog`, `span`, `decision_rationale`, `anomaly_flag`).
+  - **Contribution Guidelines (`CONTRIBUTING.md`):** Comprehensive guide covering project architecture, environment setup (`uv`, `pnpm`, `go`), testing conventions across backends and frontends, documentation serving/building, security auditing, and PR workflows.
+  - **README.md Overhaul:** Modernized top-level pitch, architectural diagrams, quickstarts, feature highlights, and Diátaxis navigation links.
+  - **Tooling & Dependency Updates (`pyproject.toml`):** Added `mkdocs-material>=9.7.7` to development dependency groups and validated zero warnings with `uv run mkdocs build --strict`.
+
 ## [1.0.3] - 2026-11-18
 
 ### Added

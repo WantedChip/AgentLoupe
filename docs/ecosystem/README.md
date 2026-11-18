@@ -84,6 +84,6 @@ The Grafana dashboard template (`integrations/grafana/agentloupe-dashboard.json`
 AgentLoupe operates 100% locally with zero analytics, zero usage beacons, and zero telemetry phone-home. Outbound network requests are **never made automatically**. The LLM-as-Judge hook makes external calls only when explicitly initiated on-demand by the user, and can be configured with 100% local, air-gapped models (e.g., Ollama, vLLM). API keys and bearer tokens are automatically scrubbed from error messages, rationales, and span attributes.
 
 For complete security guarantees, threat analysis, and air-gapped deployment guides:
-- [Security Policy & Air-Gapped Guide](../../SECURITY.md)
+- [Security Policy & Threat Model Guide](../threat-model.md)
 - [Comprehensive Threat Model](../threat-model.md)
 - [Component Hardening Checklist](../hardening-checklist.md)
